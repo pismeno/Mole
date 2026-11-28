@@ -30,6 +30,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/iim_gui_bridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
@@ -44,6 +45,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/iim_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.cpp
 )
 
 target_link_libraries(MoleEditor
@@ -56,7 +59,9 @@ target_link_libraries(MoleEditor
 
 target_include_directories(MoleEditor
         PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-        PRIVATE ${CMAKE_SOURCE_DIR}/external/watcher/include
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/external/watcher/include
 )
 
 if(WIN32)
