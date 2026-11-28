@@ -1,9 +1,10 @@
 #pragma once
 
+#include "editor/ieditor_panel.hpp"
+
 #include <cstdint>
 #include <memory>
 
-#include "editor/ieditor_panel.hpp"
 #include "resources/view_data.hpp"
 #include "rendering/renderer_types.hpp"
 #include "utils/result.hpp"

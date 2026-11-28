@@ -21,6 +21,9 @@
 #include "editor/project_asset_pipeline.hpp"
 #include "editor/project_assets.hpp"
 #include "editor/panels/game_viewport_panel.hpp"
+#include "editor/panels/scene_hierarchy_panel.hpp"
+#include "editor/panels/node_inspector_panel.hpp"
+#include "editor/scene_selection.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
@@ -90,8 +93,12 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels(const EditorContext& context) {
+  scene_selection = std::make_unique<SceneSelection>();
+
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene.get()));
   panels.push_back(std::move(game_viewport_panel));
+  panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
+  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get()));
 
   return mole::ok();
 }

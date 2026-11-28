@@ -5,6 +5,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -41,6 +42,31 @@ INodeManager* Scene::get_manager_by_name(std::string_view type_id) const {
 [[nodiscard]] std::vector<NodeID> Scene::get_nodes_children(NodeID node_id) const noexcept {
   const NodeRecord* record = nodes.get(node_id);
   return record ? record->node.children_ids : std::vector<NodeID>{};
+}
+
+std::vector<NodeID> Scene::get_root_nodes() const {
+  std::vector<NodeID> roots;
+  nodes.for_each([&roots](NodeID node_id, const NodeRecord& record) {
+    if (!record.node.parent_id.is_valid()) {
+      roots.push_back(node_id);
+    }
+  });
+  return roots;
+}
+
+std::string_view Scene::get_node_type(NodeID node_id) const noexcept {
+  const NodeRecord* record = nodes.get(node_id);
+  return record ? std::string_view(record->type) : std::string_view{};
+}
+
+std::span<INodeManager* const> Scene::get_node_managers(NodeID node_id) const noexcept {
+  const NodeRecord* record = nodes.get(node_id);
+  if (!record) return {};
+
+  auto type_it = node_type_definitions.find(record->type);
+  if (type_it == node_type_definitions.end()) return {};
+
+  return type_it->second.managers;
 }
 
 Result<UUID> Scene::get_uuid(NodeID node_id) const {

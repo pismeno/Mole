@@ -39,6 +39,15 @@ public:
   const NodeID get_nodes_parent(const NodeID node_id) const noexcept;
   std::vector<NodeID> get_nodes_children(const NodeID node_id) const noexcept;
 
+  /** @brief Returns every live node that has no parent, in slot order. */
+  [[nodiscard]] std::vector<NodeID> get_root_nodes() const;
+
+  /** @brief Returns the node type name of the node, or an empty view if the node is invalid. */
+  [[nodiscard]] std::string_view get_node_type(NodeID node_id) const noexcept;
+
+  /** @brief Returns the managers required by the node's type, or an empty span if the node or type is unknown. */
+  [[nodiscard]] std::span<INodeManager* const> get_node_managers(NodeID node_id) const noexcept;
+
   Result<UUID> get_uuid(NodeID node_id) const override;
   NodeID get_node_by_uuid(const UUID uuid) const override;
 

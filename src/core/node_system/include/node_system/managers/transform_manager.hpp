@@ -68,7 +68,7 @@ class TransformManager : public NodeManager<TransformManager> {
     serialize(re, "shear", transform->local_shear);
     serialize(re, "rotation", transform->local_rotation);
   
-    if constexpr (TReflector::is_writing()) {
+    if constexpr (!TReflector::is_writing()) {
       transform->is_dirty = true;
       mark_spatial_children_dirty(node_id);
     }

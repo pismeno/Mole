@@ -17,6 +17,7 @@ class ProjectAssets;
 class ProjectAssetPipeline;
 class IEditorPanel;
 class Scene;
+class SceneSelection;
 class AssetManager;
 class SceneFactory;
 class RenderGatherer;
@@ -49,6 +50,7 @@ private:
   std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
 
   std::unique_ptr<Scene> scene;
+  std::unique_ptr<SceneSelection> scene_selection;
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
   AssetManager* asset_manager;

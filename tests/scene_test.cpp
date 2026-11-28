@@ -4,9 +4,11 @@
 #include <utility>
 
 #include <doctest/doctest.h>
+#include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
 #include "node_system/engine_managers.hpp"
+#include "node_system/managers/transform_manager.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/node_types.hpp"
@@ -120,4 +122,57 @@ TEST_CASE("SceneFactory: save_scene skips destroyed nodes") {
   CHECK(json["nodes"][0]["id"] == kept_uuid.to_string());
 
   std::filesystem::remove_all(temp_dir);
+}
+
+TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
+  Scene scene("test_scene");
+  scene.add_manager(std::make_unique<TransformManager>());
+  const std::string managers[] = {TransformManager::TYPE_ID};
+  scene.add_node_type("spatial", managers);
+
+  NodeID root_a = scene.create_node(NodeID::INVALID, "spatial");
+  NodeID root_b = scene.create_node(NodeID::INVALID, "unknown");
+  NodeID child = scene.create_node(root_a, "spatial");
+
+  std::vector<NodeID> roots = scene.get_root_nodes();
+  REQUIRE(roots.size() == 2);
+  CHECK(roots[0] == root_a);
+  CHECK(roots[1] == root_b);
+
+  CHECK(scene.get_node_type(child) == "spatial");
+  CHECK(scene.get_node_type(NodeID::INVALID).empty());
+
+  auto child_managers = scene.get_node_managers(child);
+  REQUIRE(child_managers.size() == 1);
+  CHECK(child_managers[0] == scene.get_manager<TransformManager>());
+  CHECK(scene.get_node_managers(root_b).empty());
+}
+
+TEST_CASE("TransformManager: applying edited JSON through the binder updates the global matrix") {
+  Scene scene("test_scene");
+  scene.add_manager(std::make_unique<TransformManager>());
+  const std::string managers[] = {TransformManager::TYPE_ID};
+  scene.add_node_type("spatial", managers);
+
+  NodeID node = scene.create_node(NodeID::INVALID, "spatial");
+  scene.update();
+  scene.end_frame();
+  TransformManager* transforms = scene.get_manager<TransformManager>();
+
+  auto write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
+  auto read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
+
+  nlohmann::json json;
+  JsonWriteReflector writer(json);
+  write_binder->get_entry(TransformManager::TYPE_ID)->reflect(transforms, node, writer, scene);
+  json["position"]["x"] = 5.0f;
+  json["position"]["y"] = -3.0f;
+
+  JsonReadReflector reader(json);
+  read_binder->get_entry(TransformManager::TYPE_ID)->reflect(transforms, node, reader, scene);
+  scene.update();
+
+  const glm::mat3& mat = transforms->get_global_matrix(node);
+  CHECK(mat[2][0] == doctest::Approx(5.0f));
+  CHECK(mat[2][1] == doctest::Approx(-3.0f));
 }

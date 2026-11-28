@@ -31,6 +31,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
@@ -42,11 +44,19 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/process_orchestrator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/project_asset_pipeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/iim_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
 )
 
 target_link_libraries(MoleEditor
