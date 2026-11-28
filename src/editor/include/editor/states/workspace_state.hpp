@@ -12,6 +12,7 @@
 namespace mole {
 
 struct EditorContext;
+class CommandHistory;
 class Project;
 class ProjectAssets;
 class ProjectAssetPipeline;
@@ -51,6 +52,7 @@ private:
 
   std::unique_ptr<Scene> scene;
   std::unique_ptr<SceneSelection> scene_selection;
+  std::unique_ptr<CommandHistory> command_history;
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
   AssetManager* asset_manager;

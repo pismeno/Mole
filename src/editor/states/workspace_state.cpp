@@ -13,6 +13,7 @@
 
 #include <imgui.h>
 
+#include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/file_watcher.hpp"
 #include "editor/iim_gui_bridge.hpp"
@@ -87,18 +88,19 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 
   MOLE_TRY(state->load_scene("scene.scene.json")); // TODO get current scene from some project_manifest.json
 
+  state->scene_selection = std::make_unique<SceneSelection>();
+  state->command_history = std::make_unique<CommandHistory>();
+  
   MOLE_TRY(state->create_panels(context));
 
   return std::move(state);
 }
 
 Result<void> WorkspaceState::create_panels(const EditorContext& context) {
-  scene_selection = std::make_unique<SceneSelection>();
-
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene.get()));
   panels.push_back(std::move(game_viewport_panel));
   panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
-  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get()));
+  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get(), command_history.get()));
 
   return mole::ok();
 }

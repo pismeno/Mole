@@ -6,7 +6,6 @@
 #include <thread>
 #include <utility>
 
-#include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/iim_gui_bridge.hpp"
 #include "editor/process_orchestrator.hpp"
@@ -142,7 +141,6 @@ Result<void> Editor::init_rendering_context() {
 
 Result<void> Editor::init_editor_context() {
   process_orchestrator = std::make_unique<ProcessOrchestrator>();
-  command_history = std::make_unique<CommandHistory>();
 
   context = {
       .node_system_context = &node_system_context,
@@ -150,8 +148,7 @@ Result<void> Editor::init_editor_context() {
       .os_context = &os_context,
       .resources_context = &resources_context,
 
-      .process_orchestrator = process_orchestrator.get(),
-      .command_history = command_history.get()
+      .process_orchestrator = process_orchestrator.get()
   };
 
   ImGuiBridgeOptions bridge_options{

@@ -23,10 +23,10 @@
 
 namespace mole {
 
-NodeInspectorPanel::NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection) :
+NodeInspectorPanel::NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection, CommandHistory* command_history) :
   scene(scene),
   selection(selection),
-  command_history(context.command_history),
+  command_history(command_history),
   im_gui_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<ImGuiReflector>()),
   read_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<JsonReadReflector>()) {}
 

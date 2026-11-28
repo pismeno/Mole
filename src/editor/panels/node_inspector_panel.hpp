@@ -28,7 +28,7 @@ struct EditorContext;
  */
 class NodeInspectorPanel : public IEditorPanel {
 public:
-  explicit NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection);
+  explicit NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection, CommandHistory* command_history);
   ~NodeInspectorPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
