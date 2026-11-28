@@ -90,7 +90,8 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels(const EditorContext& context) {
-  panels.push_back(std::make_unique<GameViewportPanel>(context, scene.get()));
+  MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene.get()));
+  panels.push_back(std::move(game_viewport_panel));
 
   return mole::ok();
 }

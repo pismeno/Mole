@@ -20,11 +20,18 @@ GameViewportPanel::GameViewportPanel(const EditorContext& context, Scene* scene)
   im_gui_bridge(context.im_gui_bridge),
   scene(scene) {}
 
+Result<std::unique_ptr<GameViewportPanel>> GameViewportPanel::create(const EditorContext& context, Scene* scene) {
+  std::unique_ptr<GameViewportPanel> panel(new GameViewportPanel(context, scene));
+  MOLE_TRY_ASSIGN(panel->viewport_target, panel->renderer->create_render_target(RenderTargetOptions{
+    .width = 1,
+    .height = 1
+  }));
+  return std::move(panel);
+}
+
 GameViewportPanel::~GameViewportPanel() {
-  if (viewport_target.is_valid()) {
-    im_gui_bridge->release_texture(viewport_target);
-    (void)renderer->destroy(viewport_target);
-  }
+  im_gui_bridge->release_texture(viewport_target);
+  (void)renderer->destroy(viewport_target);
 }
 
 Result<void> GameViewportPanel::render(uint32_t dockspace_id) {
@@ -42,17 +49,10 @@ Result<void> GameViewportPanel::render_game_viewport() {
   const uint32_t width = static_cast<uint32_t>((std::max)(1.0f, available.x));
   const uint32_t height = static_cast<uint32_t>((std::max)(1.0f, available.y));
 
-  if (!viewport_target.is_valid()) {
-    MOLE_TRY_ASSIGN(viewport_target, renderer->create_render_target(RenderTargetOptions{
-      .width = width,
-      .height = height
-    }));
-  } else {
-    MOLE_TRY_ASSIGN(const RenderTargetInfo info, renderer->get_info(viewport_target));
-    if (info.width != width || info.height != height) {
-      MOLE_TRY(renderer->resize(viewport_target, width, height));
-      viewport_rendered = false;
-    }
+  MOLE_TRY_ASSIGN(const RenderTargetInfo info, renderer->get_info(viewport_target));
+  if (info.width != width || info.height != height) {
+    MOLE_TRY(renderer->resize(viewport_target, width, height));
+    viewport_rendered = false;
   }
 
   PassOptions pass_options{
