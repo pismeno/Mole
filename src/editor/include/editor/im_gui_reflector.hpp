@@ -7,11 +7,21 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
+#include "resources/asset_types.hpp"
 #include "utils/creflector.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/uuid.hpp"
 
 namespace mole {
+
+/** @brief ImGui drag-drop payload type id for dragging an asset (payload data is AssetDragPayload). */
+constexpr const char* ASSET_DRAG_PAYLOAD_TYPE = "MOLE_ASSET";
+
+/** @brief Drag-drop payload of an asset, accepted by AssetRef fields of the matching type. */
+struct AssetDragPayload {
+  UUID uuid{};
+  EAssetType type = EAssetType::Unkown;
+};
 
 /**
  * @brief Writing reflector that shows every reflected value as an ImGui widget.
@@ -35,6 +45,7 @@ public:
   void field(const char* name, glm::vec3& value);
   void field(const char* name, glm::vec4& value);
   void field(const char* name, UUID& value);
+  void field(const char* name, AssetRef& value);
 
   void begin_object(const char* name);
   void end_object();
@@ -61,6 +72,8 @@ private:
   void begin_scope(const char* name, bool is_array);
   void end_scope();
   void track_item(bool item_changed);
+  /** @brief Text input that only accepts a complete UUID (or empty for nil). Returns whether value changed. */
+  [[nodiscard]] bool uuid_input(const char* label, UUID& value);
 
   JsonWriteReflector json_writer;
   std::vector<Scope> scope_stack;

@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include "resources/asset_types.hpp"
 #include "utils/creflector.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/uuid.hpp"
@@ -19,6 +20,24 @@ namespace {
 
 constexpr float DRAG_SPEED = 0.1f;
 constexpr size_t TEXT_BUFFER_SIZE = 256;
+
+const char* asset_type_name(EAssetType type) {
+  switch (type) {
+    case EAssetType::Text: return "Text";
+    case EAssetType::GenericBinary: return "Binary";
+    case EAssetType::VertexShader: return "Vertex Shader";
+    case EAssetType::FragmentShader: return "Fragment Shader";
+    case EAssetType::ComputeShader: return "Compute Shader";
+    case EAssetType::GeometryShader: return "Geometry Shader";
+    case EAssetType::TessControlShader: return "Tess Control Shader";
+    case EAssetType::TessEvaluationShader: return "Tess Evaluation Shader";
+    case EAssetType::Image: return "Image";
+    case EAssetType::Scene: return "Scene";
+    case EAssetType::Material: return "Material";
+    case EAssetType::Unkown: break;
+  }
+  return "Asset";
+}
 
 } // anonymous
 
@@ -99,23 +118,46 @@ void ImGuiReflector::field(const char* name, glm::vec4& value) {
   serialize_field(json_writer, name, temp);
 }
 
+bool ImGuiReflector::uuid_input(const char* label, UUID& value) {
+  std::array<char, TEXT_BUFFER_SIZE> buffer{};
+  std::string text = value.is_nil() ? std::string{} : value.to_string();
+  std::strncpy(buffer.data(), text.c_str(), buffer.size() - 1);
+  if (!ImGui::InputText(label, buffer.data(), buffer.size())) return false;
+
+  // Only accept a complete UUID (or an empty string for nil), partial input keeps the old value
+  UUID parsed = UUID::from_string(buffer.data());
+  if (parsed.is_nil() && buffer[0] != '\0') return false;
+  value = parsed;
+  return true;
+}
+
 void ImGuiReflector::field(const char* name, UUID& value) {
   UUID temp = value;
+  if (widgets_visible()) track_item(uuid_input(make_label(name).c_str(), temp));
+  serialize_field(json_writer, name, temp);
+}
+
+void ImGuiReflector::field(const char* name, AssetRef& value) {
+  AssetRef temp = value;
   if (widgets_visible()) {
-    std::array<char, TEXT_BUFFER_SIZE> buffer{};
-    std::string text = temp.is_nil() ? std::string{} : temp.to_string();
-    std::strncpy(buffer.data(), text.c_str(), buffer.size() - 1);
-    bool item_changed = ImGui::InputText(make_label(name).c_str(), buffer.data(), buffer.size());
-    if (item_changed) {
-      // Only accept a complete UUID (or an empty string for nil), partial input keeps the old value
-      UUID parsed = UUID::from_string(buffer.data());
-      if (!parsed.is_nil() || buffer[0] == '\0') {
-        temp = parsed;
-      } else {
-        item_changed = false;
+    track_item(uuid_input(make_label(name).c_str(), temp.uuid));
+
+    // Accept assets dragged onto the field (e.g. from the asset browser), but only of the matching type
+    if (ImGui::BeginDragDropTarget()) {
+      const ImGuiPayload* pending = ImGui::GetDragDropPayload();
+      if (pending && pending->IsDataType(ASSET_DRAG_PAYLOAD_TYPE) && pending->DataSize == sizeof(AssetDragPayload)) {
+        AssetDragPayload dragged;
+        std::memcpy(&dragged, pending->Data, sizeof(AssetDragPayload));
+        if (dragged.type == temp.type && ImGui::AcceptDragDropPayload(ASSET_DRAG_PAYLOAD_TYPE)) {
+          temp.uuid = dragged.uuid;
+          track_item(true);
+        }
       }
+      ImGui::EndDragDropTarget();
     }
-    track_item(item_changed);
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", asset_type_name(temp.type));
   }
   serialize_field(json_writer, name, temp);
 }

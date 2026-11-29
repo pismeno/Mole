@@ -8,7 +8,9 @@
 
 #include "resources/asset_handle.hpp"
 #include "resources/material.hpp"
+#include "utils/creflector.hpp"
 #include "utils/string_hash.hpp"
+#include "utils/uuid.hpp"
 
 namespace mole {
 
@@ -36,6 +38,22 @@ struct AssetHeader {
 
 constexpr std::string_view ASSET_MAGIC = "MOLE";
 constexpr uint32_t ASSET_CURRENT_VERSION = 1;
+
+/**
+ * @brief Non-owning reference to an asset of a known type.
+ *
+ * Serialized as the plain UUID. The type is static metadata used by editor reflectors (e.g. to show an asset picker).
+ */
+struct AssetRef {
+  UUID uuid{};
+  EAssetType type = EAssetType::Unkown;
+};
+
+/** @brief Serializes only the UUID, reflectors with a dedicated AssetRef field() overload take precedence. */
+template <CReflector TReflector>
+inline void serialize_field(TReflector& re, const char* name, AssetRef& ref) {
+  serialize(re, name, ref.uuid);
+}
 
 /**
  * @brief Base class for all assets.

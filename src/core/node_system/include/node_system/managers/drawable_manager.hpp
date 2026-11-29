@@ -80,15 +80,18 @@ public:
           mat_uuid = r_uuid.value();
         }
       }
-      serialize(re, "material_uuid", mat_uuid);
+      AssetRef material{
+        .uuid = mat_uuid,
+        .type = EAssetType::Material
+      };
+      serialize(re, "material", material);
     } else {
-      UUID mat_uuid{};
-      serialize(re, "material_uuid", mat_uuid);
-      if (mat_uuid.is_nil()) {
-        serialize(re, "material_id", mat_uuid);
-      }
-      if (!mat_uuid.is_nil()) {
-        auto r_mat_asset = asset_manager->acquire<MaterialAsset>(mat_uuid);
+      AssetRef material{
+        .type = EAssetType::Material
+      };
+      serialize(re, "material", material);
+      if (!material.uuid.is_nil()) {
+        auto r_mat_asset = asset_manager->acquire<MaterialAsset>(material.uuid);
         if (r_mat_asset) {
           auto r_mat_id = material_pool->add(r_mat_asset.value());
           if (r_mat_id) {

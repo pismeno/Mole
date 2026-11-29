@@ -380,7 +380,7 @@ TEST_CASE("SceneFactory: instantiate_scene sets source_scene_asset") {
                 {{"visible", true},
                  {"size", {{"x", 2.0f}, {"y", 2.0f}}},
                  {"z_index", 3},
-                 {"material_uuid", UUID{}.to_string()}}},
+                 {"material", UUID{}.to_string()}}},
            }},
       },
   });
@@ -417,7 +417,7 @@ TEST_CASE("SceneFactory: instantiate_scene sets source_scene_asset") {
   std::filesystem::remove_all(temp_dir);
 }
 
-TEST_CASE("DrawableManager: reflect writes and reads material_uuid") {
+TEST_CASE("DrawableManager: reflect writes and reads material") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());
   auto fs = std::move(r_fs).value();
@@ -486,8 +486,8 @@ TEST_CASE("DrawableManager: reflect writes and reads material_uuid") {
   JsonWriteReflector writer(json);
   dm_write.reflect(n0, writer, dummy_resolver);
 
-  CHECK(json.contains("material_uuid"));
-  CHECK(json["material_uuid"] == mat_uuid.to_string());
+  CHECK(json.contains("material"));
+  CHECK(json["material"] == mat_uuid.to_string());
   CHECK(json["visible"] == true);
   CHECK(json["z_index"] == 7);
 
