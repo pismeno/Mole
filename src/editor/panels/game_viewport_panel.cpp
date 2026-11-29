@@ -1,13 +1,18 @@
 #include "game_viewport_panel.hpp"
 
-#include <imgui.h>
-#include <glm/gtc/matrix_transform.hpp>
+#include <cmath>
 
-#include "editor/iim_gui_bridge.hpp"
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
 #include "editor/editor_context.hpp"
-#include "node_system/scene.hpp"
-#include "node_system/render_gatherer.hpp"
+#include "editor/iim_gui_bridge.hpp"
+#include "node_system/managers/camera_manager.hpp"
+#include "node_system/managers/transform_manager.hpp"
 #include "node_system/node_system_context.hpp"
+#include "node_system/render_gatherer.hpp"
+#include "node_system/scene.hpp"
 #include "rendering/irenderer.hpp"
 #include "rendering/rendering_context.hpp"
 #include "utils/result.hpp"
@@ -82,7 +87,6 @@ ViewData GameViewportPanel::calculate_view_data(float width, float height) {
   
   auto* camera_manager = scene->get_manager<CameraManager>();
   auto* transform_manager = scene->get_manager<TransformManager>();
-  (void)transform_manager;
 
   NodeID active_cam = camera_manager->get_active_camera_node();
   if (active_cam == NodeID::INVALID) {
@@ -105,19 +109,28 @@ ViewData GameViewportPanel::calculate_view_data(float width, float height) {
   auto r_set_cam = camera_manager->set_camera(active_cam, cam); // Write it back
   (void)r_set_cam;
 
-  float half_h = (cam.size / cam.zoom) * 0.5f;
+  float half_h = cam.size * 0.5f;
   float half_w = half_h * cam.aspect_ratio;
 
   // Vulkan projection (orthoZO), Y-axis swap applied via half_h parameters
   view_data.projection = glm::orthoZO(-half_w, half_w, half_h, -half_h, cam.near_plane, cam.far_plane);
 
+  // View is the full inverse of the camera's 2D world transform, so the camera node's scale, shear and rotation
+  // affect the view the same way they affect any other node.
   glm::mat4 view = glm::mat4(1.0f);
+  if (transform_manager && transform_manager->has_transform(active_cam)) {
+    const glm::mat3& world = transform_manager->get_global_matrix(active_cam);
 
-  // Retrieve position from transform manager if implemented
-  glm::vec2 cam_pos{0.0f, 0.0f};
-
-  // Transform logic (Rotation would go here if needed)
-  view = glm::translate(view, glm::vec3(-cam_pos.x, -cam_pos.y, 0.0f));
+    if (std::abs(glm::determinant(world)) > 1e-6f) {
+      const glm::mat3 inv = glm::inverse(world);
+      view[0] = glm::vec4(inv[0][0], inv[0][1], 0.0f, 0.0f);
+      view[1] = glm::vec4(inv[1][0], inv[1][1], 0.0f, 0.0f);
+      view[3] = glm::vec4(inv[2][0], inv[2][1], 0.0f, 1.0f);
+    } else {
+      // Degenerate (e.g. zero scale), fall back to translation only
+      view = glm::translate(view, glm::vec3(-world[2][0], -world[2][1], 0.0f));
+    }
+  }
 
   view_data.view = view;
   view_data.viewProjection = view_data.projection * view_data.view;

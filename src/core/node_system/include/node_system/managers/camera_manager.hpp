@@ -17,13 +17,12 @@ enum class EAspectRatioMode { Stretch, KeepAspect, Expand };
 
 struct Camera {
   // Orthographic bounds / sizing
-  float size{10.0f}; // Typically half-height in world units (orthographic size)
+  float size{10.0f}; // Full visible height in world units, further multiplied by the camera node's scale
   float aspect_ratio{16.0f / 9.0f};
   float near_plane{-100.0f}; // Useful in 2D to sort z-layers
   float far_plane{100.0f};
 
-  // Zoom & Screen mapping
-  float zoom{1.0f};
+  // Screen mapping
   glm::vec4 viewport{0.0f, 0.0f, 1.0f, 1.0f}; // Normalized [x, y, w, h] on target buffer+
 };
 
@@ -74,7 +73,6 @@ public:
     serialize(re, "aspect_ratio", camera.aspect_ratio);
     serialize(re, "near_plane", camera.near_plane);
     serialize(re, "far_plane", camera.far_plane);
-    serialize(re, "zoom", camera.zoom);
     serialize(re, "viewport", camera.viewport);
   }
 
