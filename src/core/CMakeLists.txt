@@ -1,9 +1,9 @@
 if (APPLE)
-    add_compile_definitions(BIRD_PLATFORM_APPLE)
+    add_compile_definitions(MOLE_PLATFORM_APPLE)
 elseif (UNIX AND NOT APPLE)
-    add_compile_definitions(BIRD_PLATFORM_LINUX)
+    add_compile_definitions(MOLE_PLATFORM_LINUX)
 elseif (WIN32)
-    add_compile_definitions(BIRD_PLATFORM_WINDOWS)
+    add_compile_definitions(MOLE_PLATFORM_WINDOWS)
 endif()
 
 add_compile_definitions(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS=1)
@@ -11,10 +11,16 @@ add_compile_definitions(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS=1)
 add_library(MoleUtils INTERFACE)
 
 target_sources(MoleUtils INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_read_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_write_reflector.cpp
+
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/result.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/string_hash.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/counter.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/uuid.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/creflector.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/json_reflector.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/slot_map.hpp
 )
 
 target_include_directories(MoleUtils INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/utils/include)
@@ -23,17 +29,17 @@ add_library(MoleOSAL STATIC)
 
 target_sources(MoleOSAL
         PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/osal/windowing/glfw/glfw_window.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/osal/windowing/glfw/glfw_window.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/windowing/glfw_window.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/windowing/glfw_window.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/windowing/iwindow.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/osal/inputs/glfw/glfw_inputs.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/osal/inputs/glfw/glfw_inputs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/inputs/glfw_inputs.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/inputs/glfw_inputs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/ifile_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iwindow.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/inputs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iinputs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/input_codes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ifile_system.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/os_context.hpp
@@ -94,18 +100,23 @@ target_sources(MoleNodeSystem
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/render_gatherer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene_factory.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene_serde.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/drawable_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/transform_manager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/camera_manager.cpp
 
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/inode_resolver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/inode_manager.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/cmanager_serializable.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/render_gatherer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene_factory.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/manager_reflector_binder.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/drawable_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/transform_manager.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/camera_manager.hpp
+      
 )
 
 target_include_directories(MoleNodeSystem PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include)
@@ -135,6 +146,10 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_memory_allocator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_swapchain.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_swapchain.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_presenter.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_presenter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_render_target.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_render_target.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_pipeline.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_pipeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_pipeline_cache.hpp
@@ -148,8 +163,10 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/packed_material_cache.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_packer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_buffer_allocator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_registry.cpp
 
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/renderer_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/irenderer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/packed_material.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/bindless_texture_registry.hpp
@@ -157,6 +174,7 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_shader_layout_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/packed_material_cache.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_packer.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_buffer_allocator.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/metal/texture.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/vertex.hpp
 )

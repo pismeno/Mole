@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-#include "osal/inputs/glfw/glfw_inputs.hpp"
+#include "osal/inputs/glfw_inputs.hpp"
 #include "utils/result.hpp"
 
 struct GLFWwindow;
@@ -13,16 +13,14 @@ struct GLFWwindow;
 namespace mole {
 
 class GlfwWindow : public IWindow {
-
-  friend class inputs::GlfwInputs;
+  friend class GlfwInputs;
   friend class IWindow;
 
- public:
+public:
   virtual ~GlfwWindow();
 
   Result<void> init() override;
   void update() override;
-  Result<void> close() override;
   bool should_close() const noexcept override;
   uint32_t get_logical_width() const override;
   uint32_t get_logical_height() const override;
@@ -32,10 +30,10 @@ class GlfwWindow : public IWindow {
   bool is_fullscreen() const noexcept override;
   bool is_minimized() const noexcept override;
   void set_fullscreen(bool fullscreen) override;
-  inputs::Inputs& get_inputs() override;
+  IInputs& get_inputs() override;
   void* get_native_handle() const override;
 
- private:
+private:
   GlfwWindow(const WindowOptions& options);
 
   GLFWwindow* glfw_window{};
@@ -52,10 +50,10 @@ class GlfwWindow : public IWindow {
   int windowed_x{}, windowed_y{};
   bool is_fullscreen_{};
 
-  inputs::GlfwInputs inputs;
+  GlfwInputs inputs;
 
   void window_resize_callback(GLFWwindow* window, int width, int height);
   void frame_buffer_resize_callback(GLFWwindow* window, int width, int height);
 };
 
-} // mole
+} // namespace mole

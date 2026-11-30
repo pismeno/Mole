@@ -25,9 +25,9 @@ class [[nodiscard]] Result {
 
   Result(mole::Failure failure) : data(std::in_place_index<1>, std::move(failure.message)) {}
 
-  template <typename U>
-  requires std::convertible_to<U, T> && (!std::same_as<std::decay_t<U>, Result<T>>)
-  Result(U&& value) : data(std::in_place_index<0>, T(std::forward<U>(value))) {}
+  template <typename TU>
+  requires std::convertible_to<TU, T> && (!std::same_as<std::decay_t<TU>, Result<T>>)
+  Result(TU&& value) : data(std::in_place_index<0>, T(std::forward<TU>(value))) {}
 
   Result(Result&& other) noexcept = default;
   Result& operator=(Result&& other) noexcept = default;
@@ -63,6 +63,24 @@ class [[nodiscard]] Result {
     return std::get<1>(data); // Retrieve by index
   }
 
+  /**
+    * @brief Returns the contained value if successful, otherwise returns default_value.
+    */
+  template <typename TU>
+  requires std::copy_constructible<T> && std::convertible_to<TU&&, T>
+  [[nodiscard]] constexpr T value_or(TU&& default_value) const & {
+    return is_ok() ? std::get<0>(data) : static_cast<T>(std::forward<TU>(default_value));
+  }
+
+  /**
+    * @brief Moves the contained value if successful, otherwise returns default_value.
+    */
+  template <typename TU>
+  requires std::move_constructible<T> && std::convertible_to<TU&&, T>
+  [[nodiscard]] constexpr T value_or(TU&& default_value) && {
+    return is_ok() ? std::get<0>(std::move(data)) : static_cast<T>(std::forward<TU>(default_value));
+  }
+
  private:
   std::variant<T, std::string> data;
 };
@@ -89,3 +107,24 @@ class [[nodiscard]] Result<void> {
 static inline Result<void> ok() { return Result<void>(); }
 static inline Failure fail(std::string error_message) { return Failure{std::move(error_message)}; }
 } // mole
+
+#define MOLE_CONCAT_IMPL(a, b) a##b
+#define MOLE_CONCAT(a, b) MOLE_CONCAT_IMPL(a, b)
+
+#define MOLE_TRY_IMPL(tmp, expr)                      \
+  do {                                                \
+    auto tmp = (expr);                                \
+    if (!tmp.is_ok()) {                               \
+      return ::mole::Failure{std::move(tmp).error()}; \
+    }                                                 \
+  } while (0)
+
+#define MOLE_TRY_ASSIGN_IMPL(tmp, decl, expr)         \
+  auto tmp = (expr);                                  \
+  if (!tmp.is_ok()) {                                 \
+    return ::mole::Failure{std::move(tmp).error()};   \
+  }                                                   \
+  decl = std::move(tmp).value()
+
+#define MOLE_TRY(expr) MOLE_TRY_IMPL(MOLE_CONCAT(_mole_res_, __COUNTER__), expr)
+#define MOLE_TRY_ASSIGN(decl, expr) MOLE_TRY_ASSIGN_IMPL(MOLE_CONCAT(_mole_res_, __COUNTER__), decl, expr)

@@ -3,44 +3,60 @@
 #include "editor/states/ieditor_state.hpp"
 
 #include <memory>
-#include <vector>
+#include <string_view>
 
+#include "rendering/renderer_types.hpp"
+#include "resources/view_data.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
 struct EditorContext;
-class AssetManager;
-class FileWatcher;
-class IFileSystem;
-class ProcessOrchestrator;
+class CommandHistory;
 class Project;
 class ProjectAssets;
-class Subprocess;
+class ProjectAssetPipeline;
+class IEditorPanel;
+class Scene;
+class SceneSelection;
+class AssetManager;
+class SceneFactory;
+class RenderGatherer;
+class IImGuiBridge;
+class IRenderer;
 
 class WorkspaceState : public IEditorState {
- public:
+public:
   ~WorkspaceState() override;
 
   void update() override;
+  Result<void> render() override;
+  void end_frame() override;
 
-  [[nodiscard]] const Project& get_project() const;
-  [[nodiscard]] const ProjectAssets& get_project_assets() const;
+  const Project& get_project() const;
+  const ProjectAssets& get_project_assets() const;
 
   static Result<std::unique_ptr<WorkspaceState>> create(std::unique_ptr<Project> project, const EditorContext& context);
 
- private:
-  explicit WorkspaceState(std::unique_ptr<Project> project);
+private:
+  explicit WorkspaceState(const EditorContext& context);
 
-  std::vector<std::unique_ptr<Subprocess>> active_processes;
+  Result<void> create_panels(const EditorContext& context);
+
+  Result<void> load_scene(std::string_view path);
+  Result<void> render_game_viewport();
 
   std::unique_ptr<Project> project;
   std::unique_ptr<ProjectAssets> project_assets;
-  std::unique_ptr<FileWatcher> assets_file_watcher;
+  std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
 
-  IFileSystem* file_system;
+  std::unique_ptr<Scene> scene;
+  std::unique_ptr<SceneSelection> scene_selection;
+  std::unique_ptr<CommandHistory> command_history;
+  std::vector<std::unique_ptr<IEditorPanel>> panels;
+
   AssetManager* asset_manager;
-  ProcessOrchestrator* process_orchestrator;
+  SceneFactory* scene_factory;
 };
 
 } // mole

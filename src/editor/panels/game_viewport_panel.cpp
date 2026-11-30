@@ -1,0 +1,141 @@
+#include "game_viewport_panel.hpp"
+
+#include <cmath>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
+#include "editor/editor_context.hpp"
+#include "editor/iim_gui_bridge.hpp"
+#include "node_system/managers/camera_manager.hpp"
+#include "node_system/managers/transform_manager.hpp"
+#include "node_system/node_system_context.hpp"
+#include "node_system/render_gatherer.hpp"
+#include "node_system/scene.hpp"
+#include "rendering/irenderer.hpp"
+#include "rendering/rendering_context.hpp"
+#include "utils/result.hpp"
+
+namespace mole {
+
+GameViewportPanel::GameViewportPanel(const EditorContext& context, Scene* scene) : 
+  renderer(context.rendering_context->renderer),
+  render_gatherer(context.node_system_context->render_gatherer), 
+  im_gui_bridge(context.im_gui_bridge),
+  scene(scene) {}
+
+Result<std::unique_ptr<GameViewportPanel>> GameViewportPanel::create(const EditorContext& context, Scene* scene) {
+  std::unique_ptr<GameViewportPanel> panel(new GameViewportPanel(context, scene));
+  MOLE_TRY_ASSIGN(panel->viewport_target, panel->renderer->create_render_target(RenderTargetOptions{
+    .width = 1,
+    .height = 1
+  }));
+  return std::move(panel);
+}
+
+GameViewportPanel::~GameViewportPanel() {
+  im_gui_bridge->release_texture(viewport_target);
+  (void)renderer->destroy(viewport_target);
+}
+
+Result<void> GameViewportPanel::render(uint32_t dockspace_id) {
+  ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+  const bool visible = ImGui::Begin("Game Viewport");
+  ImGui::PopStyleVar();
+  Result<void> r_viewport = visible ? render_game_viewport() : mole::ok();
+  ImGui::End(); // always matched, even on failure
+  return r_viewport;
+}
+
+Result<void> GameViewportPanel::render_game_viewport() {
+  const ImVec2 available = ImGui::GetContentRegionAvail();
+  const uint32_t width = static_cast<uint32_t>((std::max)(1.0f, available.x));
+  const uint32_t height = static_cast<uint32_t>((std::max)(1.0f, available.y));
+
+  MOLE_TRY_ASSIGN(const RenderTargetInfo info, renderer->get_info(viewport_target));
+  if (info.width != width || info.height != height) {
+    MOLE_TRY(renderer->resize(viewport_target, width, height));
+    viewport_rendered = false;
+  }
+
+  PassOptions pass_options{
+    .view_data = calculate_view_data(static_cast<float>(width), static_cast<float>(height)),
+    .clear_color = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)
+  };
+
+  MOLE_TRY_ASSIGN(bool pass_open, renderer->begin_pass(viewport_target, pass_options));
+  if (pass_open) {
+    if (scene) renderer->submit(render_gatherer->gather_render_commands(*scene));
+    MOLE_TRY(renderer->end_pass());
+    viewport_rendered = true;
+  }
+
+  if (!viewport_rendered) return mole::ok(); // never sample an RT whose layout is still undefined
+
+  MOLE_TRY_ASSIGN(const uint64_t texture_id, im_gui_bridge->get_texture_id(viewport_target));
+  ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture_id)), ImVec2(static_cast<float>(width), static_cast<float>(height)));
+
+  return mole::ok();
+}
+
+ViewData GameViewportPanel::calculate_view_data(float width, float height) {
+  ViewData view_data{};
+
+  if (!scene) return view_data;
+  
+  auto* camera_manager = scene->get_manager<CameraManager>();
+  auto* transform_manager = scene->get_manager<TransformManager>();
+
+  NodeID active_cam = camera_manager->get_active_camera_node();
+  if (active_cam == NodeID::INVALID) {
+    float world_width = width / PPU;
+    float world_height = height / PPU;
+    view_data.projection = glm::ortho(0.0f, world_width, world_height, 0.0f, -1.0f, 1.0f);
+    view_data.view = glm::mat4(1.0f);
+    view_data.viewProjection = view_data.projection * view_data.view;
+
+    return view_data;
+  }
+  auto r_cam = camera_manager->get_camera(active_cam);
+  
+  if (!r_cam) return view_data;
+  
+  Camera cam = r_cam.value();
+
+  // Dynamically adjust aspect ratio based on window size
+  cam.aspect_ratio = width / height;
+  auto r_set_cam = camera_manager->set_camera(active_cam, cam); // Write it back
+  (void)r_set_cam;
+
+  float half_h = cam.size * 0.5f;
+  float half_w = half_h * cam.aspect_ratio;
+
+  // Vulkan projection (orthoZO), Y-axis swap applied via half_h parameters
+  view_data.projection = glm::orthoZO(-half_w, half_w, half_h, -half_h, cam.near_plane, cam.far_plane);
+
+  // View is the full inverse of the camera's 2D world transform, so the camera node's scale, shear and rotation
+  // affect the view the same way they affect any other node.
+  glm::mat4 view = glm::mat4(1.0f);
+  if (transform_manager && transform_manager->has_transform(active_cam)) {
+    const glm::mat3& world = transform_manager->get_global_matrix(active_cam);
+
+    if (std::abs(glm::determinant(world)) > 1e-6f) {
+      const glm::mat3 inv = glm::inverse(world);
+      view[0] = glm::vec4(inv[0][0], inv[0][1], 0.0f, 0.0f);
+      view[1] = glm::vec4(inv[1][0], inv[1][1], 0.0f, 0.0f);
+      view[3] = glm::vec4(inv[2][0], inv[2][1], 0.0f, 1.0f);
+    } else {
+      // Degenerate (e.g. zero scale), fall back to translation only
+      view = glm::translate(view, glm::vec3(-world[2][0], -world[2][1], 0.0f));
+    }
+  }
+
+  view_data.view = view;
+  view_data.viewProjection = view_data.projection * view_data.view;
+
+  return view_data;
+}
+
+} // mole

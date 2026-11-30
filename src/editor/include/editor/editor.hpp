@@ -3,8 +3,12 @@
 #include <memory>
 
 #include "editor/editor_context.hpp"
+#include "node_system/engine_managers.hpp"
+#include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
+#include "node_system/node_types.hpp"
 #include "osal/os_context.hpp"
+#include "rendering/renderer_types.hpp"
 #include "rendering/rendering_context.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/result.hpp"
@@ -15,6 +19,7 @@ class AssetManager;
 class BindlessTextureRegistry;
 class IEditorState;
 class IFileSystem;
+class IImGuiBridge;
 class IRenderer;
 class IWindow;
 class MaterialPacker;
@@ -28,17 +33,29 @@ class Scene;
 class SceneFactory;
 
 class Editor {
- public:
-  static constexpr float PPU = 32.0f; // TODO move into some sort of settings
-
-  explicit Editor();
+public:
   ~Editor();
 
-  Result<void> init();
-  Result<void> run();
-  Result<void> shutdown();
+  static constexpr float PPU = 32.0f; // TODO move into some sort of settings
 
- private:
+  Result<void> run();
+
+  static Result<std::unique_ptr<Editor>> create();
+
+private:
+  explicit Editor();
+
+  void mount_paths();
+  Result<void> create_window();
+
+  Result<void> init_os_context();
+  Result<void> init_resources_context();
+  Result<void> init_rendering_context();
+  Result<void> init_node_system_context();
+  Result<void> init_editor_context();
+
+  Result<void> load_workspace();
+
   EditorContext context;
   OSContext os_context;
   ResourcesContext resources_context;
@@ -53,14 +70,17 @@ class Editor {
   std::unique_ptr<MaterialShaderLayoutRegistry> material_shader_layout_registry;
   std::unique_ptr<MaterialPacker> material_packer;
   std::unique_ptr<PackedMaterialCache> packed_material_cache;
+  std::unique_ptr<IWindow> window;
   std::unique_ptr<IRenderer> renderer;
   std::unique_ptr<SceneFactory> scene_factory;
   std::unique_ptr<RenderGatherer> render_gatherer;
   std::unique_ptr<ProcessOrchestrator> process_orchestrator;
-
-  std::unique_ptr<IWindow> window;
-  std::unique_ptr<Scene> scene;
+  std::unique_ptr<ManagerReflectorBinderFactory<EngineManagers>> manager_reflector_binder_factory;
+  std::unique_ptr<IImGuiBridge> im_gui_bridge;
+  
   std::unique_ptr<IEditorState> state;
+
+  PresenterID main_presenter = PresenterID::INVALID; // plain handle, owned by the renderer
 };
 
 } // mole

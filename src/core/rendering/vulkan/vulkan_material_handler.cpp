@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iostream>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -34,26 +35,24 @@
 
 namespace mole {
 
-VulkanMaterialHandler::VulkanMaterialHandler(
-    const VulkanContext& vk_context,
-    const VulkanMemoryAllocator& memory_allocator,
-    const Counter& frames_rendered,
-    const RenderingContext& context)
-    : frames_rendered(frames_rendered),
-      vk_context(vk_context),
-      memory_allocator(memory_allocator),
-      bindless_texture_registry(context.bindless_texture_registry),
-      material_pool(context.resources_context->material_pool),
-      asset_manager(context.resources_context->asset_manager),
-      packed_material_cache(context.packed_material_cache) {}
+VulkanMaterialHandler::VulkanMaterialHandler(const VulkanContext& vk_context,
+                                             const VulkanMemoryAllocator& memory_allocator,
+                                             const Counter& frames_rendered, const RenderingContext& context) : 
+  material_allocator(MATERIAL_BUFFER_SIZE),
+  frames_rendered(frames_rendered),
+  vk_context(vk_context),
+  memory_allocator(memory_allocator),
+  bindless_texture_registry(context.bindless_texture_registry),
+  material_pool(context.resources_context->material_pool),
+  asset_manager(context.resources_context->asset_manager),
+  packed_material_cache(context.packed_material_cache) {}
 
-Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(
-    const VulkanContext& vk_context,
-    VulkanMemoryAllocator& memory_allocator,
-    const Counter& frame_counter,
-    const RenderingContext& context)
-{
-  std::unique_ptr<VulkanMaterialHandler> handler(new VulkanMaterialHandler(vk_context, memory_allocator, frame_counter, context));
+Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(const VulkanContext& vk_context,
+                                                                             VulkanMemoryAllocator& memory_allocator,
+                                                                             const Counter& frame_counter,
+                                                                             const RenderingContext& context) {
+  std::unique_ptr<VulkanMaterialHandler> handler(
+      new VulkanMaterialHandler(vk_context, memory_allocator, frame_counter, context));
 
   auto r_layout = handler->create_descriptor_set_layouts();
   if (!r_layout) return mole::fail(r_layout.error());
@@ -78,40 +77,31 @@ Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(
 
 Result<void> VulkanMaterialHandler::create_descriptor_set_layouts() {
   // Binding 0: Bindless Textures
-  vk::DescriptorSetLayoutBinding tex_binding{
-      .binding         = 0,
-      .descriptorType  = vk::DescriptorType::eCombinedImageSampler,
-      .descriptorCount = vk_context.get_texture_capacity(),
-      .stageFlags      = vk::ShaderStageFlagBits::eFragment
-  };
+  vk::DescriptorSetLayoutBinding tex_binding{.binding = 0,
+                                             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                                             .descriptorCount = vk_context.get_texture_capacity(),
+                                             .stageFlags = vk::ShaderStageFlagBits::eFragment};
 
   // Binding 1: Material SSBO
-  vk::DescriptorSetLayoutBinding mat_binding{
-      .binding         = 1,
-      .descriptorType  = vk::DescriptorType::eStorageBuffer,
-      .descriptorCount = 1,
-      .stageFlags      = vk::ShaderStageFlagBits::eFragment
-  };
+  vk::DescriptorSetLayoutBinding mat_binding{.binding = 1,
+                                             .descriptorType = vk::DescriptorType::eStorageBuffer,
+                                             .descriptorCount = 1,
+                                             .stageFlags = vk::ShaderStageFlagBits::eFragment};
 
   std::array<vk::DescriptorSetLayoutBinding, 2> bindings = {tex_binding, mat_binding};
 
   // Bindless flags for the textures, standard flags (0) for the SSBO
   std::array<vk::DescriptorBindingFlags, 2> binding_flags = {
       vk::DescriptorBindingFlagBits::eUpdateAfterBind | vk::DescriptorBindingFlagBits::ePartiallyBound,
-      vk::DescriptorBindingFlags{}
-  };
+      vk::DescriptorBindingFlags{}};
 
   vk::DescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{
-      .bindingCount  = static_cast<uint32_t>(binding_flags.size()),
-      .pBindingFlags = binding_flags.data()
-  };
+      .bindingCount = static_cast<uint32_t>(binding_flags.size()), .pBindingFlags = binding_flags.data()};
 
-  vk::DescriptorSetLayoutCreateInfo create_info{
-      .pNext        = &binding_flags_info,
-      .flags        = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
-      .bindingCount = static_cast<uint32_t>(bindings.size()),
-      .pBindings    = bindings.data()
-  };
+  vk::DescriptorSetLayoutCreateInfo create_info{.pNext = &binding_flags_info,
+                                                .flags = vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool,
+                                                .bindingCount = static_cast<uint32_t>(bindings.size()),
+                                                .pBindings = bindings.data()};
 
   auto vkr_create = vk_context.get_logical_device().createDescriptorSetLayout(create_info);
   if (vkr_create.result != vk::Result::eSuccess) return mole::fail("Failed to create descriptor set layout");
@@ -122,23 +112,15 @@ Result<void> VulkanMaterialHandler::create_descriptor_set_layouts() {
 
 Result<void> VulkanMaterialHandler::create_descriptor_pool() {
   std::array<vk::DescriptorPoolSize, 2> pool_sizes = {
-      vk::DescriptorPoolSize{
-          .type            = vk::DescriptorType::eCombinedImageSampler,
-          .descriptorCount = vk_context.get_texture_capacity()
-      },
-      vk::DescriptorPoolSize{
-          .type            = vk::DescriptorType::eStorageBuffer, // <--- Add this!
-          .descriptorCount = 1
-      }
-  };
+      vk::DescriptorPoolSize{.type = vk::DescriptorType::eCombinedImageSampler,
+                             .descriptorCount = vk_context.get_texture_capacity()},
+      vk::DescriptorPoolSize{.type = vk::DescriptorType::eStorageBuffer, .descriptorCount = 1}};
 
-  vk::DescriptorPoolCreateInfo create_info{
-      .flags         = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
-                       vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-      .maxSets       = pool_sizes.size(),
-      .poolSizeCount = static_cast<uint32_t>(pool_sizes.size()),
-      .pPoolSizes    = pool_sizes.data()
-  };
+  vk::DescriptorPoolCreateInfo create_info{.flags = vk::DescriptorPoolCreateFlagBits::eUpdateAfterBind |
+                                                    vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                           .maxSets = pool_sizes.size(),
+                                           .poolSizeCount = static_cast<uint32_t>(pool_sizes.size()),
+                                           .pPoolSizes = pool_sizes.data()};
 
   auto vkr_create = vk_context.get_logical_device().createDescriptorPool(create_info);
   if (vkr_create.result != vk::Result::eSuccess) {
@@ -152,10 +134,7 @@ Result<void> VulkanMaterialHandler::create_descriptor_set() {
   vk::DescriptorSetLayout raw_layout = *descriptor_set_layout;
 
   vk::DescriptorSetAllocateInfo alloc_info{
-      .descriptorPool     = *descriptor_pool,
-      .descriptorSetCount = 1,
-      .pSetLayouts        = &raw_layout
-  };
+      .descriptorPool = *descriptor_pool, .descriptorSetCount = 1, .pSetLayouts = &raw_layout};
 
   auto vkr_create = vk_context.get_logical_device().allocateDescriptorSets(alloc_info);
   if (vkr_create.result != vk::Result::eSuccess) return mole::fail("Failed to allocate descriptor set");
@@ -166,14 +145,14 @@ Result<void> VulkanMaterialHandler::create_descriptor_set() {
 
 Result<void> VulkanMaterialHandler::create_default_sampler() {
   vk::SamplerCreateInfo sampler_info{
-      .magFilter     = vk::Filter::eLinear,
-      .minFilter     = vk::Filter::eLinear,
-      .mipmapMode    = vk::SamplerMipmapMode::eLinear,
-      .addressModeU  = vk::SamplerAddressMode::eRepeat,
-      .addressModeV  = vk::SamplerAddressMode::eRepeat,
-      .addressModeW  = vk::SamplerAddressMode::eRepeat,
-      .maxAnisotropy = 1.0f,
-      .borderColor   = vk::BorderColor::eIntOpaqueBlack
+    .magFilter = vk::Filter::eLinear,
+    .minFilter = vk::Filter::eLinear,
+    .mipmapMode = vk::SamplerMipmapMode::eLinear,
+    .addressModeU = vk::SamplerAddressMode::eRepeat,
+    .addressModeV = vk::SamplerAddressMode::eRepeat,
+    .addressModeW = vk::SamplerAddressMode::eRepeat,
+    .maxAnisotropy = 1.0f,
+    .borderColor = vk::BorderColor::eIntOpaqueBlack
   };
 
   auto vkr_sampler = vk_context.get_logical_device().createSampler(sampler_info);
@@ -185,10 +164,8 @@ Result<void> VulkanMaterialHandler::create_default_sampler() {
 }
 
 Result<void> VulkanMaterialHandler::create_command_pool() {
-  vk::CommandPoolCreateInfo pool_info{
-      .flags            = vk::CommandPoolCreateFlagBits::eTransient,
-      .queueFamilyIndex = vk_context.get_graphics_queue_index()
-  };
+  vk::CommandPoolCreateInfo pool_info{.flags = vk::CommandPoolCreateFlagBits::eTransient,
+                                      .queueFamilyIndex = vk_context.get_graphics_queue_index()};
 
   auto vkr_pool = vk_context.get_logical_device().createCommandPool(pool_info);
   if (vkr_pool.result != vk::Result::eSuccess) {
@@ -199,7 +176,7 @@ Result<void> VulkanMaterialHandler::create_command_pool() {
 }
 
 Result<void> VulkanMaterialHandler::create_material_buffer() {
-  size_t total_buffer_size = MAX_MATERIALS * MATERIAL_STRIDE;
+  size_t total_buffer_size = MATERIAL_BUFFER_SIZE;
 
   auto r_buf = memory_allocator.create_buffer(vk::BufferUsageFlagBits::eStorageBuffer, total_buffer_size);
   if (!r_buf) return mole::fail(r_buf.error());
@@ -208,19 +185,15 @@ Result<void> VulkanMaterialHandler::create_material_buffer() {
   material_buffer_mapped = material_buffer.getAllocation().getInfo().pMappedData;
 
   // 2. Link this buffer to Binding 1 in our Descriptor Set
-  vk::DescriptorBufferInfo buffer_info{
-      .buffer = *material_buffer,
-      .offset = 0,
-      .range  = total_buffer_size
-  };
+  vk::DescriptorBufferInfo buffer_info{.buffer = *material_buffer, .offset = 0, .range = total_buffer_size};
 
   vk::WriteDescriptorSet write_desc{
-      .dstSet          = *descriptor_set,
-      .dstBinding      = 1, // <--- Matches the shader!
-      .dstArrayElement = 0,
-      .descriptorCount = 1,
-      .descriptorType  = vk::DescriptorType::eStorageBuffer,
-      .pBufferInfo     = &buffer_info
+    .dstSet = *descriptor_set,
+    .dstBinding = 1, // <--- Matches the shader!
+    .dstArrayElement = 0,
+    .descriptorCount = 1,
+    .descriptorType = vk::DescriptorType::eStorageBuffer,
+    .pBufferInfo = &buffer_info
   };
 
   vk_context.get_logical_device().updateDescriptorSets(write_desc, nullptr);
@@ -230,7 +203,7 @@ Result<void> VulkanMaterialHandler::create_material_buffer() {
 
 Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<TextureUploadPayload>& uploads) {
   if (uploads.empty()) {
-      return mole::ok();
+    return mole::ok();
   }
 
   // 1. Compute offsets and total staging allocation size
@@ -257,7 +230,8 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
 
   uint8_t* staging_mapped = static_cast<uint8_t*>(staging_buffer.getAllocation().getInfo().pMappedData);
   for (size_t i = 0; i < uploads.size(); ++i) {
-    std::memcpy(staging_mapped + staging_offsets[i], uploads[i].asset->pixel_data.data(), uploads[i].asset->pixel_data.size());
+    std::memcpy(staging_mapped + staging_offsets[i], uploads[i].asset->pixel_data.data(),
+                uploads[i].asset->pixel_data.size());
   }
 
   // 3. Allocate and begin one-time command buffer
@@ -269,7 +243,7 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
   std::vector<vk::ImageMemoryBarrier2> pre_copy_barriers;
   std::vector<vk::ImageMemoryBarrier2> post_copy_barriers;
   std::vector<vk::DescriptorImageInfo> descriptor_image_infos;
-  std::vector<vk::WriteDescriptorSet>  descriptor_writes;
+  std::vector<vk::WriteDescriptorSet> descriptor_writes;
 
   pre_copy_barriers.reserve(uploads.size());
   post_copy_barriers.reserve(uploads.size());
@@ -289,81 +263,91 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
     vk::raii::ImageView gpu_view = std::move(r_gpu_view).value();
 
     pre_copy_barriers.push_back(vk::ImageMemoryBarrier2{
-      .srcStageMask        = vk::PipelineStageFlagBits2::eTopOfPipe,
-      .srcAccessMask       = {},
-      .dstStageMask        = vk::PipelineStageFlagBits2::eTransfer,
-      .dstAccessMask       = vk::AccessFlagBits2::eTransferWrite,
-      .oldLayout           = vk::ImageLayout::eUndefined,
-      .newLayout           = vk::ImageLayout::eTransferDstOptimal,
+      .srcStageMask = vk::PipelineStageFlagBits2::eTopOfPipe,
+      .srcAccessMask = {},
+      .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
+      .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+      .oldLayout = vk::ImageLayout::eUndefined,
+      .newLayout = vk::ImageLayout::eTransferDstOptimal,
       .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
       .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-      .image               = *gpu_image,
-      .subresourceRange    = { .aspectMask = vk::ImageAspectFlagBits::eColor, .levelCount = 1, .layerCount = 1 }
+      .image = *gpu_image,
+      .subresourceRange = {
+        .aspectMask = vk::ImageAspectFlagBits::eColor, 
+        .levelCount = 1, 
+        .layerCount = 1
+      }
     });
 
     post_copy_barriers.push_back(vk::ImageMemoryBarrier2{
-      .srcStageMask        = vk::PipelineStageFlagBits2::eTransfer,
-      .srcAccessMask       = vk::AccessFlagBits2::eTransferWrite,
-      .dstStageMask        = vk::PipelineStageFlagBits2::eFragmentShader,
-      .dstAccessMask       = vk::AccessFlagBits2::eShaderRead,
-      .oldLayout           = vk::ImageLayout::eTransferDstOptimal,
-      .newLayout           = vk::ImageLayout::eShaderReadOnlyOptimal,
+      .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
+      .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+      .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+      .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+      .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+      .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
       .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
       .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-      .image               = *gpu_image,
-      .subresourceRange    = { .aspectMask = vk::ImageAspectFlagBits::eColor, .levelCount = 1, .layerCount = 1 }
+      .image = *gpu_image,
+      .subresourceRange = {
+        .aspectMask = vk::ImageAspectFlagBits::eColor, 
+        .levelCount = 1, 
+        .layerCount = 1
+      }
     });
 
-    descriptor_image_infos.push_back({
-      .sampler     = *default_sampler,
-      .imageView   = *gpu_view,
-      .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal
-    });
+    descriptor_image_infos.push_back(
+        {.sampler = *default_sampler, .imageView = *gpu_view, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal});
 
     descriptor_writes.push_back({
-      .dstSet          = *descriptor_set,
-      .dstBinding      = 0,
+      .dstSet = *descriptor_set,
+      .dstBinding = 0,
       .dstArrayElement = slot,
       .descriptorCount = 1,
-      .descriptorType  = vk::DescriptorType::eCombinedImageSampler,
-      .pImageInfo      = &descriptor_image_infos.back()
+      .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+      .pImageInfo = &descriptor_image_infos.back()
     });
 
     // Store the newly created texture in the registry
     allocated_textures[slot] = GpuTexture{
       .asset_uuid = asset.get_uuid(),
-      .image      = std::move(gpu_image),
-      .view       = std::move(gpu_view),
-      .version    = asset_manager->get_version(asset.get_uuid())
+      .image = std::move(gpu_image),
+      .view = std::move(gpu_view),
+      .version = asset_manager->get_version(asset.get_uuid())
     };
   }
 
   // 5. Batch-record barriers and copies
   cmd_buffer.pipelineBarrier2(vk::DependencyInfo{
-    .imageMemoryBarrierCount = static_cast<uint32_t>(pre_copy_barriers.size()),
-    .pImageMemoryBarriers    = pre_copy_barriers.data()
-  });
+      .imageMemoryBarrierCount = static_cast<uint32_t>(pre_copy_barriers.size()),
+      .pImageMemoryBarriers = pre_copy_barriers.data()
+    });
 
   for (size_t i = 0; i < uploads.size(); ++i) {
     vk::BufferImageCopy copy_region{
-      .bufferOffset      = staging_offsets[i],
-      .imageSubresource  = { .aspectMask = vk::ImageAspectFlagBits::eColor, .layerCount = 1 },
-      .imageExtent       = { static_cast<uint32_t>(uploads[i].asset->width), static_cast<uint32_t>(uploads[i].asset->height), 1 }
-    };
-    cmd_buffer.copyBufferToImage(*staging_buffer, *allocated_textures[uploads[i].slot].image, vk::ImageLayout::eTransferDstOptimal, copy_region);
+        .bufferOffset = staging_offsets[i],
+        .imageSubresource = {.aspectMask = vk::ImageAspectFlagBits::eColor, .layerCount = 1},
+        .imageExtent = {static_cast<uint32_t>(uploads[i].asset->width), static_cast<uint32_t>(uploads[i].asset->height),
+                        1}};
+    cmd_buffer.copyBufferToImage(*staging_buffer, *allocated_textures[uploads[i].slot].image,
+                                 vk::ImageLayout::eTransferDstOptimal, copy_region);
   }
 
   cmd_buffer.pipelineBarrier2(vk::DependencyInfo{
     .imageMemoryBarrierCount = static_cast<uint32_t>(post_copy_barriers.size()),
-    .pImageMemoryBarriers    = post_copy_barriers.data()
+    .pImageMemoryBarriers = post_copy_barriers.data()
   });
 
   // 6. Submit and wait
   if (cmd_buffer.end() != vk::Result::eSuccess) return mole::fail("Failed to end upload command buffer");
 
-  vk::SubmitInfo submit_info{ .commandBufferCount = 1, .pCommandBuffers = &*cmd_buffer };
-  vk_context.get_graphics_queue().submit(submit_info, nullptr);
-  vk_context.get_graphics_queue().waitIdle();
+  vk::SubmitInfo submit_info{.commandBufferCount = 1, .pCommandBuffers = &*cmd_buffer};
+  if (vk_context.get_graphics_queue().submit(submit_info, nullptr) != vk::Result::eSuccess) {
+    return mole::fail("Failed to submit texture upload command buffer");
+  }
+  if (vk_context.get_graphics_queue().waitIdle() != vk::Result::eSuccess) {
+    return mole::fail("Failed to wait for texture upload to finish");
+  }
 
   // 7. Write descriptors
   vk_context.get_logical_device().updateDescriptorSets(descriptor_writes, nullptr);
@@ -383,10 +367,7 @@ Result<void> VulkanMaterialHandler::update_texture_buffer() {
   std::vector<TextureUploadPayload> uploads;
   uploads.reserve(pending.size());
   for (const auto& asset : pending) {
-    uploads.push_back({
-      .slot = bindless_texture_registry->get_index(asset),
-      .asset = asset
-    });
+    uploads.push_back({.slot = bindless_texture_registry->get_index(asset), .asset = asset});
   }
 
   auto result = upload_textures_to_gpu(uploads);
@@ -407,14 +388,15 @@ Result<void> VulkanMaterialHandler::make_texture_versions_current() {
 
     if (gpu_texture.version != current_asset_version) {
       auto r_asset = asset_manager->acquire<ImageAsset>(gpu_texture.asset_uuid);
-      if (!r_asset) return mole::fail(r_asset.error());
+      if (!r_asset) {
+        // Per-asset problem: keep the old texture on the GPU and retry next time.
+        std::cerr << "VulkanMaterialHandler: failed to reload texture: " << r_asset.error() << std::endl;
+        continue;
+      }
 
       AssetHandle<ImageAsset> asset = std::move(r_asset).value();
 
-      outdated_textures.push_back({
-        .slot = slot,
-        .asset = std::move(asset)
-      });
+      outdated_textures.push_back({.slot = slot, .asset = std::move(asset)});
     }
   }
 
@@ -423,10 +405,7 @@ Result<void> VulkanMaterialHandler::make_texture_versions_current() {
 
 Result<vk::raii::CommandBuffer> VulkanMaterialHandler::allocate_upload_command_buffer() {
   vk::CommandBufferAllocateInfo alloc_info{
-      .commandPool        = *command_pool,
-      .level              = vk::CommandBufferLevel::ePrimary,
-      .commandBufferCount = 1
-  };
+      .commandPool = *command_pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1};
   auto vkr = vk_context.get_logical_device().allocateCommandBuffers(alloc_info);
   if (vkr.result != vk::Result::eSuccess) return mole::fail("Failed to allocate upload command buffer");
 
@@ -439,21 +418,21 @@ Result<vk::raii::CommandBuffer> VulkanMaterialHandler::allocate_upload_command_b
 
 Result<vma::raii::Image> VulkanMaterialHandler::create_texture_image(const AssetHandle<ImageAsset>& asset) {
   vk::ImageCreateInfo image_info{
-      .imageType     = vk::ImageType::e2D,
-      .format        = vk::Format::eR8G8B8A8Srgb,
-      .extent        = { static_cast<uint32_t>(asset->width), static_cast<uint32_t>(asset->height), 1 },
-      .mipLevels     = 1,
-      .arrayLayers   = 1,
-      .samples       = vk::SampleCountFlagBits::e1,
-      .tiling        = vk::ImageTiling::eOptimal,
-      .usage         = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled,
-      .sharingMode   = vk::SharingMode::eExclusive,
-      .initialLayout = vk::ImageLayout::eUndefined
+    .imageType = vk::ImageType::e2D,
+    .format = vk::Format::eR8G8B8A8Srgb,
+    .extent = {static_cast<uint32_t>(asset->width), static_cast<uint32_t>(asset->height), 1},
+    .mipLevels = 1,
+    .arrayLayers = 1,
+    .samples = vk::SampleCountFlagBits::e1,
+    .tiling = vk::ImageTiling::eOptimal,
+    .usage = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled,
+    .sharingMode = vk::SharingMode::eExclusive,
+    .initialLayout = vk::ImageLayout::eUndefined
   };
 
   vma::AllocationCreateInfo alloc_info{
-      .flags = vma::AllocationCreateFlagBits::eDedicatedMemory,
-      .usage = vma::MemoryUsage::eAuto
+    .flags = vma::AllocationCreateFlagBits::eDedicatedMemory,
+    .usage = vma::MemoryUsage::eAuto
   };
 
   auto vkr = memory_allocator.get_allocator().createImage(image_info, alloc_info);
@@ -463,10 +442,13 @@ Result<vma::raii::Image> VulkanMaterialHandler::create_texture_image(const Asset
 
 Result<vk::raii::ImageView> VulkanMaterialHandler::create_texture_image_view(vk::Image image) {
   vk::ImageViewCreateInfo view_info{
-      .image            = image,
-      .viewType         = vk::ImageViewType::e2D,
-      .format           = vk::Format::eR8G8B8A8Srgb,
-      .subresourceRange = { .aspectMask = vk::ImageAspectFlagBits::eColor, .levelCount = 1, .layerCount = 1 }
+    .image = image,
+    .viewType = vk::ImageViewType::e2D,
+    .format = vk::Format::eR8G8B8A8Srgb,
+    .subresourceRange = {
+      .aspectMask = vk::ImageAspectFlagBits::eColor, 
+      .levelCount = 1, .layerCount = 1
+    }
   };
   auto vkr = vk_context.get_logical_device().createImageView(view_info);
   if (vkr.result != vk::Result::eSuccess) return mole::fail("Failed to create texture image view");
@@ -488,25 +470,37 @@ Result<void> VulkanMaterialHandler::prepare_materials(std::vector<MaterialID> ma
     } else {
       GpuMaterial& gpu_material = it->second;
       gpu_material.last_used_on_frame = frames_rendered.count;
-      uint32_t version = material_pool->get_version(material_id);
-      if (gpu_material.version != version) {
+      auto r_version = material_pool->get_version(material_id);
+      uint32_t version = r_version ? r_version.value() : 0;
+      auto r_vert = material_pool->get_vertex_shader(material_id);
+      auto r_frag = material_pool->get_fragment_shader(material_id);
+      uint32_t vert_version = r_vert ? r_vert.value().get_version() : 0;
+      uint32_t frag_version = r_frag ? r_frag.value().get_version() : 0;
+      if (gpu_material.version != version || gpu_material.vert_shader_version != vert_version ||
+          gpu_material.frag_shader_version != frag_version) {
         to_update.push_back(material_id);
       }
     }
   }
 
+  // Per-material problems (missing asset, packed data too large, ...) are logged and only affect that material.
   for (MaterialID mat_id : to_upload) {
     auto r_upload = upload_material(mat_id);
-    if (!r_upload) return r_upload;
+    if (!r_upload) {
+      std::cerr << "VulkanMaterialHandler: skipping material " << mat_id.id << ": " << r_upload.error() << std::endl;
+    }
   }
 
   for (MaterialID mat_id : to_update) {
     auto r_update = update_material(mat_id);
-    if (!r_update) return r_update;
+    if (!r_update) {
+      std::cerr << "VulkanMaterialHandler: failed to update material " << mat_id.id << ": " << r_update.error()
+                << std::endl;
+    }
   }
 
-  auto r_update_texture_buffer = update_texture_buffer();
-  if (!r_update_texture_buffer) return r_update_texture_buffer;
+  // Vulkan failures during texture uploads are fatal and returned.
+  MOLE_TRY(update_texture_buffer());
 
   return mole::ok();
 }
@@ -516,14 +510,16 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
 
   // Increase texture references
   std::vector<uint64_t> texture_ids;
-  const Material& material = material_pool->get(material_id);
-  for (auto& [name, property] : material.properties) {
-    if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
-      uint64_t tex_id = texture->get_packed_id();
-      add_texture_reference(tex_id);
-      texture_ids.push_back(tex_id);
+  auto r_with = material_pool->with_material(material_id, [&](const Material& material) {
+    for (auto& [name, property] : material.properties) {
+      if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
+        uint64_t tex_id = texture->get_packed_id();
+        add_texture_reference(tex_id);
+        texture_ids.push_back(tex_id);
+      }
     }
-  }
+  });
+  if (!r_with) return mole::fail(r_with.error());
 
   auto r_packed = packed_material_cache->get(material_id);
   if (!r_packed) return mole::fail(r_packed.error());
@@ -531,25 +527,32 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
 
   if (packed_material.data.empty()) return mole::ok();
 
-  if (packed_material.data.size() > MATERIAL_STRIDE) {
-    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " + std::to_string(MATERIAL_STRIDE) + " bytes");
+  if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
+    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " +
+                      std::to_string(MAX_MATERIAL_SIZE) + " bytes");
   }
 
-  uint32_t slot_index = make_material_index();
-  uint32_t shader_index = (slot_index * static_cast<uint32_t>(MATERIAL_STRIDE)) / static_cast<uint32_t>(packed_material.data.size());
+  uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
+  MOLE_TRY_ASSIGN(uint32_t byte_offset, material_allocator.allocate(byte_size));
+  uint32_t shader_index = byte_offset / byte_size;
+
+  auto r_version = material_pool->get_version(material_id);
+  auto r_vert = material_pool->get_vertex_shader(material_id);
+  auto r_frag = material_pool->get_fragment_shader(material_id);
 
   // Store slot, shader index, frame count, version, and texture references in the map!
   allocated_materials[material_id] = {
-      .slot_index = slot_index,
-      .shader_index = shader_index,
-      .last_used_on_frame = frames_rendered.count,
-      .version = material_pool->get_version(material_id),
-      .texture_ids = std::move(texture_ids)
+    .byte_offset = byte_offset,
+    .byte_size = byte_size,
+    .shader_index = shader_index,
+    .last_used_on_frame = frames_rendered.count,
+    .version = r_version ? r_version.value() : 0,
+    .vert_shader_version = r_vert ? r_vert.value().get_version() : 0,
+    .frag_shader_version = r_frag ? r_frag.value().get_version() : 0,
+    .texture_ids = std::move(texture_ids)
   };
 
-  std::byte* target_address = gpu_dest + (slot_index * MATERIAL_STRIDE);
-  std::memset(target_address, 0, MATERIAL_STRIDE);
-  std::memcpy(target_address, packed_material.data.data(), packed_material.data.size());
+  std::memcpy(gpu_dest + byte_offset, packed_material.data.data(), packed_material.data.size());
 
   return mole::ok();
 }
@@ -562,15 +565,16 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
     return mole::fail("Material ID not found in allocated materials for update");
   }
   GpuMaterial& gpu_material = it->second;
-  uint32_t slot_index = gpu_material.slot_index;
 
   std::vector<uint64_t> new_texture_ids;
-  const Material& material = material_pool->get(material_id);
-  for (auto& [name, property] : material.properties) {
-    if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
-      new_texture_ids.push_back(texture->get_packed_id());
+  auto r_with = material_pool->with_material(material_id, [&](const Material& material) {
+    for (auto& [name, property] : material.properties) {
+      if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
+        new_texture_ids.push_back(texture->get_packed_id());
+      }
     }
-  }
+  });
+  if (!r_with) return mole::fail(r_with.error());
 
   for (uint64_t tex_id : new_texture_ids) {
     add_texture_reference(tex_id);
@@ -588,26 +592,46 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
 
   if (packed_material.data.empty()) return mole::ok();
 
-  if (packed_material.data.size() > MATERIAL_STRIDE) {
-    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " + std::to_string(MATERIAL_STRIDE) + " bytes");
+  if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
+    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " +
+                      std::to_string(MAX_MATERIAL_SIZE) + " bytes");
   }
 
-  uint32_t shader_index = (slot_index * static_cast<uint32_t>(MATERIAL_STRIDE)) / static_cast<uint32_t>(packed_material.data.size());
+  uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
+  if (byte_size != gpu_material.byte_size) {
+    // Struct size changed (e.g. shader hot reload): move to a range aligned to the new size.
+    material_allocator.free(gpu_material.byte_offset, gpu_material.byte_size);
+    auto r_offset = material_allocator.allocate(byte_size);
+    if (!r_offset) {
+      for (uint64_t tex_id : gpu_material.texture_ids) {
+        remove_texture_reference(tex_id);
+      }
+      allocated_materials.erase(it);
+      return mole::fail(r_offset.error());
+    }
+    gpu_material.byte_offset = r_offset.value();
+    gpu_material.byte_size = byte_size;
+  }
+  uint32_t shader_index = gpu_material.byte_offset / byte_size;
+
+  auto r_version = material_pool->get_version(material_id);
+  auto r_vert = material_pool->get_vertex_shader(material_id);
+  auto r_frag = material_pool->get_fragment_shader(material_id);
 
   gpu_material.shader_index = shader_index;
   gpu_material.last_used_on_frame = frames_rendered.count;
-  gpu_material.version = material_pool->get_version(material_id);
+  gpu_material.version = r_version ? r_version.value() : 0;
+  gpu_material.vert_shader_version = r_vert ? r_vert.value().get_version() : 0;
+  gpu_material.frag_shader_version = r_frag ? r_frag.value().get_version() : 0;
 
-  std::byte* target_address = gpu_dest + (slot_index * MATERIAL_STRIDE);
-  std::memset(target_address, 0, MATERIAL_STRIDE);
-  std::memcpy(target_address, packed_material.data.data(), packed_material.data.size());
+  std::memcpy(gpu_dest + gpu_material.byte_offset, packed_material.data.data(), packed_material.data.size());
 
   return mole::ok();
 }
 
 void VulkanMaterialHandler::free_unused_materials() {
   // When erasing from a map while iterating, you must advance the iterator safely
-  for (auto it = allocated_materials.begin(); it != allocated_materials.end(); ) {
+  for (auto it = allocated_materials.begin(); it != allocated_materials.end();) {
     if ((frames_rendered.count - it->second.last_used_on_frame) > FREE_MATERIAL_AFTER_FRAMES) {
       MaterialID id_to_free = it->first;
       it++; // Advance BEFORE freeing so the iterator isn't invalidated
@@ -621,20 +645,18 @@ void VulkanMaterialHandler::free_unused_materials() {
 void VulkanMaterialHandler::free_material(const MaterialID& material_id) {
   auto it = allocated_materials.find(material_id);
   if (it != allocated_materials.end()) {
-    uint32_t slot_index = it->second.slot_index;
-
     for (uint64_t texture_id : it->second.texture_ids) {
       remove_texture_reference(texture_id);
     }
 
-    recycled_material_indices.push_back(slot_index);
+    if (it->second.byte_size != 0) {
+      material_allocator.free(it->second.byte_offset, it->second.byte_size);
+    }
     allocated_materials.erase(it);
   }
 }
 
-void VulkanMaterialHandler::add_texture_reference(uint64_t texture_id) {
-  texture_ref_counts[texture_id]++;
-}
+void VulkanMaterialHandler::add_texture_reference(uint64_t texture_id) { texture_ref_counts[texture_id]++; }
 
 void VulkanMaterialHandler::remove_texture_reference(uint64_t texture_id) {
   auto it = texture_ref_counts.find(texture_id);
@@ -655,11 +677,7 @@ void VulkanMaterialHandler::free_texture(uint64_t texture_id) {
 
   if (!r_index) return;
   uint32_t index = r_index.value();
-  allocated_textures[index] = GpuTexture{
-    .image = nullptr,
-    .view = nullptr,
-    .version = 0
-  };
+  allocated_textures[index] = GpuTexture{.image = nullptr, .view = nullptr, .version = 0};
 
   bindless_texture_registry->free_index(texture_id);
 }
@@ -671,18 +689,6 @@ Result<uint32_t> VulkanMaterialHandler::get_material_index(const MaterialID& mat
   }
 
   return it->second.shader_index;
-}
-
-uint32_t VulkanMaterialHandler::make_material_index() {
-  uint32_t index;
-  if (!recycled_material_indices.empty()) {
-    index = recycled_material_indices.back();
-    recycled_material_indices.pop_back();
-  } else {
-    index = next_unused_material_index++;
-  }
-
-  return index;
 }
 
 } // mole

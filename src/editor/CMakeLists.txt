@@ -1,3 +1,18 @@
+set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/external/imgui")
+
+add_library(imgui STATIC
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_demo.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+)
+
+target_include_directories(imgui PUBLIC
+    ${IMGUI_DIR}
+    ${IMGUI_DIR}/backends
+)
+
 add_executable(MoleEditor)
 
 target_sources(MoleEditor
@@ -11,6 +26,13 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/ieditor_state.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace_state.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/process_orchestrator.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/project_asset_pipeline.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/iim_gui_bridge.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/icommand.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
@@ -20,6 +42,21 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/subprocess.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace_state.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/process_orchestrator.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/project_asset_pipeline.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/iim_gui_bridge.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
 )
 
 target_link_libraries(MoleEditor
@@ -27,14 +64,26 @@ target_link_libraries(MoleEditor
         MoleCore
         glfw
         reproc++
+        imgui
 )
 
 target_include_directories(MoleEditor
         PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-        PRIVATE ${CMAKE_SOURCE_DIR}/external/watcher/include
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/external/watcher/include
 )
 
+if(WIN32)
+    target_compile_definitions(MoleEditor PRIVATE NOMINMAX MOLE_PLATFORM_WINDOWS)
+    target_sources(MoleEditor PRIVATE
+        ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
+        ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
+    )
+endif()
+
 if(APPLE)
+    target_compile_definitions(MoleEditor PRIVATE MOLE_PLATFORM_APPLE)
     target_link_libraries(MoleEditor
             PRIVATE
             "-framework Cocoa"
@@ -51,4 +100,23 @@ if(APPLE)
     )
 endif()
 
-include(${CMAKE_SOURCE_DIR}/cmake/SetupPython.cmake)
+# Runtime files the editor loads from exe:// (d_imgui.ini, tools/*.py), re-copied whenever they change
+file(GLOB_RECURSE EDITOR_TOOL_SCRIPTS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tools/*.py)
+set(EDITOR_RUNTIME_FILES d_imgui.ini ${EDITOR_TOOL_SCRIPTS})
+
+set(EDITOR_RUNTIME_OUTPUTS)
+foreach(file ${EDITOR_RUNTIME_FILES})
+    add_custom_command(
+            OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${file}
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/${file} ${CMAKE_CURRENT_BINARY_DIR}/${file}
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${file}
+            COMMENT "Copying ${file}"
+    )
+    list(APPEND EDITOR_RUNTIME_OUTPUTS ${CMAKE_CURRENT_BINARY_DIR}/${file})
+endforeach()
+
+add_custom_target(MoleEditorRuntimeFiles DEPENDS ${EDITOR_RUNTIME_OUTPUTS})
+add_dependencies(MoleEditor MoleEditorRuntimeFiles)
+
+# Embedded Python runtime in exe://python/, set up at configure time
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SetupPython.cmake)

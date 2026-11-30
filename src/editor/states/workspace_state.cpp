@@ -1,142 +1,138 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include "editor/states/workspace_state.hpp"
 
 #include <cassert>
 #include <filesystem>
-#include <iostream>
 #include <memory>
-#include <string>
 #include <utility>
 #include <vector>
+#include <iostream>
 
+#include <imgui.h>
+
+#include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/file_watcher.hpp"
+#include "editor/iim_gui_bridge.hpp"
 #include "editor/process_orchestrator.hpp"
 #include "editor/project.hpp"
+#include "editor/project_asset_pipeline.hpp"
 #include "editor/project_assets.hpp"
-#include "editor/subprocess.hpp"
+#include "editor/panels/game_viewport_panel.hpp"
+#include "editor/panels/scene_hierarchy_panel.hpp"
+#include "editor/panels/node_inspector_panel.hpp"
+#include "editor/scene_selection.hpp"
+#include "node_system/node_system_context.hpp"
+#include "node_system/scene.hpp"
+#include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
 #include "osal/os_context.hpp"
+#include "rendering/rendering_context.hpp"
+#include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
+#include "resources/asset_types.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
 
 namespace mole {
 
-WorkspaceState::WorkspaceState(std::unique_ptr<Project> project)
-    : project(std::move(project)),
-      file_system(nullptr),
-      asset_manager(nullptr),
-      process_orchestrator(nullptr) {}
+WorkspaceState::WorkspaceState(const EditorContext& context) : 
+  asset_manager(context.resources_context->asset_manager),
+  scene_factory(context.node_system_context->scene_factory) {}
 
-const Project& WorkspaceState::get_project() const {
-  return *project;
-}
+WorkspaceState::~WorkspaceState() = default;
 
-const ProjectAssets& WorkspaceState::get_project_assets() const {
-  return *project_assets;
-}
+const Project& WorkspaceState::get_project() const { return *project; }
+
+const ProjectAssets& WorkspaceState::get_project_assets() const { return *project_assets; }
 
 Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<Project> project, const EditorContext& context) {
-  std::unique_ptr<WorkspaceState> state(new WorkspaceState(std::move(project)));
+  std::unique_ptr<WorkspaceState> state(new WorkspaceState(context));
 
+  state->project = std::move(project);
   state->project_assets = std::make_unique<ProjectAssets>(context);
-  state->process_orchestrator = context.process_orchestrator;
-  state->file_system = context.os_context->file_system;
-  state->asset_manager = context.resources_context->asset_manager;
+
+  IFileSystem* file_system = context.os_context->file_system;
 
   std::filesystem::path project_location = state->project->get_location();
-  state->file_system->mount("project", project_location);
-  state->file_system->mount("assets",  project_location / "cache");
+  file_system->mount("project", project_location);
+  file_system->mount("assets", project_location / "cache");
 
-  auto r_create_file_watcher = FileWatcher::create("project://assets/", context);
-  if (!r_create_file_watcher) return mole::fail(r_create_file_watcher.error());
-  state->assets_file_watcher = std::move(r_create_file_watcher).value();
+  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, *state->project, *state->project_assets));
+
+  auto r_python_path = file_system->resolve("exe://python/python.exe");
+  if (!r_python_path) return mole::fail("Failed to resolve python interpreter: " + r_python_path.error());
+
+  auto r_sync_script = file_system->resolve("exe://tools/sync_assets.py");
+  if (!r_sync_script) return mole::fail("Failed to resolve sync_assets.py: " + r_sync_script.error());
+
+  auto r_spawn_sync = context.process_orchestrator->spawn(
+      {r_python_path.value().generic_string(), r_sync_script.value().generic_string(),
+       (project_location / "assets").generic_string(), (project_location / "cache").generic_string()});
+  if (!r_spawn_sync) return mole::fail("Failed to spawn sync_assets.py: " + r_spawn_sync.error());
+
+  context.process_orchestrator->flush_and_wait(); // wait for asset sync before continuing
+
+  MOLE_TRY_ASSIGN(UUID scene_defs_uuid, state->project_assets->resolve("scene_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
+  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> scene_defs, state->asset_manager->acquire<TextAsset>(scene_defs_uuid));
+
+  MOLE_TRY_ASSIGN(UUID node_defs_uuid, state->project_assets->resolve("node_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
+  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> node_defs, state->asset_manager->acquire<TextAsset>(node_defs_uuid));
+
+  MOLE_TRY(state->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()));
+  MOLE_TRY(state->scene_factory->load_node_definitions_from(node_defs->as_string_view()));
+
+  MOLE_TRY(state->load_scene("scene.scene.json")); // TODO get current scene from some project_manifest.json
+
+  state->scene_selection = std::make_unique<SceneSelection>();
+  state->command_history = std::make_unique<CommandHistory>();
+  
+  MOLE_TRY(state->create_panels(context));
 
   return std::move(state);
 }
 
-WorkspaceState::~WorkspaceState() {
-  process_orchestrator->flush_and_wait();
+Result<void> WorkspaceState::create_panels(const EditorContext& context) {
+  MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene.get()));
+  panels.push_back(std::move(game_viewport_panel));
+  panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
+  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get(), command_history.get()));
+
+  return mole::ok();
 }
 
 void WorkspaceState::update() {
-  auto fw_events = assets_file_watcher->poll_events();
+  project_asset_pipeline->update();
+  if (scene) scene->update();
+}
 
-  auto r_resolve_cache = file_system->resolve("assets://");
-  assert(r_resolve_cache && "Failed to resolve assets cache, which shouldve been mounted when creating WorkspaceState");
-  std::filesystem::path cache_path = r_resolve_cache.value();
+void WorkspaceState::end_frame() {
+  if (scene) scene->end_frame();
+}
 
-  // ONLY start the process if files actually changed
-  if (fw_events.empty()) return;
+Result<void> WorkspaceState::load_scene(std::string_view path) {
+  MOLE_TRY_ASSIGN(UUID scene_asset_uuid, project_assets->resolve(path, EAssetType::Scene));
+  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid));
+  MOLE_TRY_ASSIGN(scene, scene_factory->instantiate_scene(scene_asset));
 
-  std::vector<std::string> meta_files_command = {"../../tools/python/python.exe", "../../../src/editor/tools/gen_asset_meta_files.py"};
-  std::vector<std::string> cook_command = {"../../tools/python/python.exe", "../../../src/editor/tools/cook_assets.py", cache_path.string()};
+  return mole::ok();
+}
 
-  bool files_added = false;
-  std::vector<std::string> cooked_relative_paths;
-
-  // Get the root location of the project to calculate relative paths
-  std::filesystem::path project_root = project->get_location();
-  std::filesystem::path assets_root = project_root / "assets"; // Compare against the assets folder
-
-  for (const auto& fw_event : fw_events) {
-    if (fw_event.path.extension() == ".meta") continue;
-
-    // 1. Strip the absolute path down to just the filename/subfolders (e.g., test.txt)
-    std::filesystem::path rel_path = std::filesystem::relative(fw_event.path, assets_root);
-
-    // 2. Pass just the relative path, since get_cooked_uuids is internally prepending the base assets path
-    std::string path_for_uuids = rel_path.generic_string();
-
-    if (fw_event.type == FileWatchEventType::Deleted) {
-      auto r_remove = project_assets->remove(path_for_uuids);
-      if (!r_remove) {
-        std::cerr << "Failed to remove asset " << path_for_uuids << ": " << r_remove.error() << std::endl;
-      }
-      continue;
-    }
-
-    meta_files_command.push_back(fw_event.path.string());
-    cook_command.push_back(fw_event.path.string());
-
-    cooked_relative_paths.push_back(path_for_uuids);
-    files_added = true;
-  }
-
-  if (files_added) {
-    // Capture cooked_relative_paths by value so the async callbacks can safely access it later
-    auto r_gen_meta_files_process = process_orchestrator->spawn(meta_files_command, [this, cook_command, cooked_relative_paths] {
-      auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
-
-        // Loop through the paths for the assets we just cooked
-        for (const std::string& rel_path : cooked_relative_paths) {
-          auto r_get_cooked_uuids = project_assets->get_cooked_uuids(rel_path);
-
-          if (!r_get_cooked_uuids) {
-            std::cerr << "Failed to get cooked UUIDs for " << rel_path << ": " << r_get_cooked_uuids.error() << std::endl;
-            continue;
-          }
-
-          for (const UUID& uuid : r_get_cooked_uuids.value()) {
-            auto r_reload = asset_manager->reload(uuid);
-            if (!r_reload) {
-              std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;
-            } else {
-              std::cout << "Reloaded asset " << uuid.to_string() << std::endl;
-            }
-          }
-        }
-
-      });
-      if (!r_cook_assets_process) {
-        std::cerr << "Failed to start cook_assets_process" << std::endl;
-      }
-    });
-    if (!r_gen_meta_files_process) {
-      std::cerr << "Failed to start gen_meta_files_process" << std::endl;
+Result<void> WorkspaceState::render() {
+  auto dockspace_id = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+  
+  for (auto& panel : panels) {
+    auto r_render_panel = panel->render(dockspace_id);
+    if (!r_render_panel) {
+      std::cerr << "failed to render panel: " << r_render_panel.error() << std::endl;
     }
   }
+  
+  return mole::ok();
 }
 
 } // mole

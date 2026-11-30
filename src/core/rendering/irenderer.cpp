@@ -6,26 +6,26 @@
 #include "rendering/rendering_context.hpp"
 #include "utils/result.hpp"
 
-#ifdef BIRD_PLATFORM_WINDOWS
+#ifdef MOLE_PLATFORM_WINDOWS
 #include "rendering/vulkan/vulkan_renderer.hpp"
-#elif defined(BIRD_PLATFORM_APPLE)
+#elif defined(MOLE_PLATFORM_APPLE)
 #include "rendering/metal/metal_renderer.hpp"
 #endif
 
 namespace mole {
 
-Result<std::unique_ptr<IRenderer>> IRenderer::create(RendererOptions options, RenderingContext& context) {
-  switch (options.type) {
-    case RendererType::Metal: {
-#ifdef BIRD_PLATFORM_APPLE
+Result<std::unique_ptr<IRenderer>> IRenderer::create(ERendererType type, RenderingContext& context) {
+  switch (type) {
+    case ERendererType::Metal: {
+#ifdef MOLE_PLATFORM_APPLE
       return std::make_unique<MetalRenderer>();
 #else
       return mole::fail("Metal renderer is only supported on macOS");
 #endif
     }
-    case RendererType::Vulkan: {
-#ifdef BIRD_PLATFORM_WINDOWS
-      auto r_vulkan = VulkanRenderer::create(context, options.native_window_handle, options.window_width, options.window_height);
+    case ERendererType::Vulkan: {
+#ifdef MOLE_PLATFORM_WINDOWS
+      auto r_vulkan = VulkanRenderer::create(context);
       if (!r_vulkan) return mole::fail(r_vulkan.error());
 
       return std::unique_ptr<IRenderer>(std::move(r_vulkan).value());
@@ -33,7 +33,7 @@ Result<std::unique_ptr<IRenderer>> IRenderer::create(RendererOptions options, Re
       return mole::fail("Vulkan renderer is only supported on Windows");
 #endif
     }
-    case RendererType::DirectX: {
+    case ERendererType::DirectX: {
       return mole::fail("DirectX renderer is not yet implemented");
     }
     default: {
@@ -42,4 +42,4 @@ Result<std::unique_ptr<IRenderer>> IRenderer::create(RendererOptions options, Re
   }
 }
 
-} // mole
+} // namespace mole

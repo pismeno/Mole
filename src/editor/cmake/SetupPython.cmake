@@ -2,11 +2,11 @@
 include(FetchContent)
 
 if(WIN32)
-    set(PORTABLE_PYTHON_DIR "${CMAKE_BINARY_DIR}/tools/python")
+    set(PORTABLE_PYTHON_DIR "${CMAKE_CURRENT_BINARY_DIR}/python")
     set(PORTABLE_PYTHON_EXE "${PORTABLE_PYTHON_DIR}/python.exe")
     set(PORTABLE_SITE_PACKAGES "${PORTABLE_PYTHON_DIR}/Lib/site-packages")
     set(PYTHON_SETUP_STAMP "${PORTABLE_PYTHON_DIR}/.setup_done")
-    set(EDITOR_TOOLS_DIR "${CMAKE_SOURCE_DIR}/src/editor/tools")
+    set(EDITOR_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools")
     set(EDITOR_TOOLS_REQUIREMENTS "${EDITOR_TOOLS_DIR}/py_requirements.txt")
 
     # Tell CMake to re-run configuration if the requirements file changes
@@ -36,7 +36,7 @@ if(WIN32)
         file(WRITE "${PORTABLE_PYTHON_DIR}/python312._pth"
                 "python312.zip
                 .
-                ${EDITOR_TOOLS_DIR}
+                ../tools
                 # Uncomment to run site.main() automatically
                 #import site
 
@@ -79,4 +79,23 @@ if(WIN32)
     endif()
 
     set(ENGINE_PYTHON_EXECUTABLE "${PORTABLE_PYTHON_EXE}" CACHE FILEPATH "Engine portable python" FORCE)
+
+    message(STATUS "Generating pyrightconfig.json for static analysis...")
+    set(PYRIGHT_CONFIG_FILE "${CMAKE_SOURCE_DIR}/pyrightconfig.json")
+
+    file(WRITE "${PYRIGHT_CONFIG_FILE}" "{
+      \"pythonVersion\": \"3.12\",
+      \"reportMissingTypeArgument\": \"warning\",
+      \"reportPrivateLocalImportUsage\": \"none\",
+      \"extraPaths\": [
+        \"${PORTABLE_SITE_PACKAGES}\",
+        \"${EDITOR_TOOLS_DIR}\"
+      ],
+      \"executionEnvironments\": [
+        {
+          \"root\": \"${EDITOR_TOOLS_DIR}\"
+        }
+      ]
+    }
+    ")
 endif()

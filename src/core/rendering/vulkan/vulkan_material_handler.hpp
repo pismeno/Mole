@@ -9,6 +9,7 @@
 #include <vk_mem_alloc_raii.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+#include "rendering/material_buffer_allocator.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_types.hpp"
 #include "resources/material_types.hpp"
@@ -27,14 +28,18 @@ class VulkanMemoryAllocator;
 struct RenderingContext;
 
 class VulkanMaterialHandler {
- public:
-  static inline constexpr size_t MATERIAL_STRIDE = 128;
-  static inline constexpr size_t MAX_MATERIALS = 1000;
+public:
+  static inline constexpr size_t MATERIAL_BUFFER_SIZE = 128 * 1000;
+  static inline constexpr size_t MAX_MATERIAL_SIZE = 128;
   static inline constexpr uint64_t FREE_MATERIAL_AFTER_FRAMES = 144 * 60;
 
   ~VulkanMaterialHandler() = default;
 
   Result<void> update_texture_buffer();
+  /**
+   * @brief Uploads/updates the given materials and pending textures. Per-material problems are logged and skipped;
+   * only Vulkan failures are returned.
+   */
   Result<void> prepare_materials(std::vector<MaterialID> material_ids);
   void free_unused_materials();
 
@@ -42,13 +47,14 @@ class VulkanMaterialHandler {
   inline const vk::raii::DescriptorSet& get_descriptor_set() const { return descriptor_set; }
   Result<uint32_t> get_material_index(const MaterialID& material_id) const;
 
-  static Result<std::unique_ptr<VulkanMaterialHandler>> create(const VulkanContext& vk_context, VulkanMemoryAllocator& memory_allocator, const Counter& frame_counter, const RenderingContext& context);
- private:
-  explicit VulkanMaterialHandler(
-      const VulkanContext& vk_context,
-      const VulkanMemoryAllocator& memory_allocator,
-      const Counter& frames_rendered,
-      const RenderingContext& context);
+  static Result<std::unique_ptr<VulkanMaterialHandler>> create(const VulkanContext& vk_context,
+                                                               VulkanMemoryAllocator& memory_allocator,
+                                                               const Counter& frame_counter,
+                                                               const RenderingContext& context);
+
+private:
+  explicit VulkanMaterialHandler(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator,
+                                 const Counter& frames_rendered, const RenderingContext& context);
 
   struct GpuTexture {
     UUID asset_uuid;
@@ -58,10 +64,13 @@ class VulkanMaterialHandler {
   };
 
   struct GpuMaterial {
-    uint32_t slot_index;
+    uint32_t byte_offset;
+    uint32_t byte_size;
     uint32_t shader_index;
     uint64_t last_used_on_frame;
     uint32_t version;
+    uint32_t vert_shader_version;
+    uint32_t frag_shader_version;
     std::vector<uint64_t> texture_ids;
   };
 
@@ -79,15 +88,16 @@ class VulkanMaterialHandler {
   /// Creates a standard 2D color aspect image view for the uploaded texture.
   Result<vk::raii::ImageView> create_texture_image_view(vk::Image image);
 
-  struct TextureUploadPayload { uint32_t slot; AssetHandle<ImageAsset> asset; };
+  struct TextureUploadPayload {
+    uint32_t slot;
+    AssetHandle<ImageAsset> asset;
+  };
 
   Result<void> upload_textures_to_gpu(const std::vector<TextureUploadPayload>& uploads);
   Result<void> make_texture_versions_current();
 
   Result<void> upload_material(const MaterialID& material_id);
   Result<void> update_material(const MaterialID& material_id);
-
-  uint32_t make_material_index();
 
   void add_texture_reference(uint64_t texture_id);
   void remove_texture_reference(uint64_t texture_id);
@@ -110,8 +120,7 @@ class VulkanMaterialHandler {
   std::unordered_map<uint64_t, uint32_t> texture_ref_counts;
 
   std::unordered_map<MaterialID, GpuMaterial> allocated_materials;
-  std::vector<uint32_t> recycled_material_indices;
-  uint32_t next_unused_material_index{0};
+  MaterialBufferAllocator material_allocator;
 
   const Counter& frames_rendered;
   const VulkanContext& vk_context;
@@ -122,4 +131,4 @@ class VulkanMaterialHandler {
   PackedMaterialCache* packed_material_cache;
 };
 
-} // mole
+} // namespace mole

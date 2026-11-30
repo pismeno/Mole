@@ -1,10 +1,10 @@
-#if defined(BIRD_PLATFORM_WINDOWS)
+#if defined(MOLE_PLATFORM_WINDOWS)
 #define GLFW_EXPOSE_NATIVE_WIN32
-#elif defined(BIRD_PLATFORM_APPLE)
+#elif defined(MOLE_PLATFORM_APPLE)
 #define GLFW_EXPOSE_NATIVE_COCOA
 #endif
 
-#include "osal/windowing/glfw/glfw_window.hpp"
+#include "osal/windowing/glfw_window.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -13,7 +13,7 @@
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
 
-#include "osal/inputs/glfw/glfw_inputs.hpp"
+#include "osal/inputs/glfw_inputs.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -28,7 +28,9 @@ GlfwWindow::GlfwWindow(const WindowOptions& options)
       glfw_window(nullptr),
       is_fullscreen_(options.start_fullscreen) {}
 
-GlfwWindow::~GlfwWindow() = default;
+GlfwWindow::~GlfwWindow() {
+  glfwDestroyWindow(glfw_window);
+}
 
 Result<void> GlfwWindow::init() {
   glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
@@ -67,10 +69,10 @@ Result<void> GlfwWindow::init() {
     mole_window->frame_buffer_resize_callback(mole_window->glfw_window, width, height);
   });
 
-  glfwSetKeyCallback(glfw_window, inputs::GlfwInputs::key_callback);
-  glfwSetMouseButtonCallback(glfw_window, inputs::GlfwInputs::mouse_button_callback);
-  glfwSetCursorPosCallback(glfw_window, inputs::GlfwInputs::cursor_pos_callback);
-  glfwSetScrollCallback(glfw_window, inputs::GlfwInputs::scrollCallback);
+  glfwSetKeyCallback(glfw_window, GlfwInputs::key_callback);
+  glfwSetMouseButtonCallback(glfw_window, GlfwInputs::mouse_button_callback);
+  glfwSetCursorPosCallback(glfw_window, GlfwInputs::cursor_pos_callback);
+  glfwSetScrollCallback(glfw_window, GlfwInputs::scrollCallback);
 
   return mole::ok();
 }
@@ -80,11 +82,6 @@ void GlfwWindow::update() {
 
   glfwPollEvents();
   glfwSwapBuffers(glfw_window);
-}
-
-Result<void> GlfwWindow::close() {
-  glfwDestroyWindow(glfw_window);
-  return mole::ok();
 }
 
 bool GlfwWindow::should_close() const noexcept {
@@ -120,7 +117,7 @@ bool GlfwWindow::is_minimized() const noexcept {
   return glfwGetWindowAttrib(glfw_window, GLFW_ICONIFIED) != 0 || framebuffer_width == 0 || framebuffer_height == 0;
 }
 
-inputs::Inputs& GlfwWindow::get_inputs() {
+IInputs& GlfwWindow::get_inputs() {
   return inputs;
 }
 
@@ -161,9 +158,9 @@ void GlfwWindow::frame_buffer_resize_callback(GLFWwindow *window, int width, int
 }
 
 void* GlfwWindow::get_native_handle() const {
-#if defined(BIRD_PLATFORM_WINDOWS)
+#if defined(MOLE_PLATFORM_WINDOWS)
   return (void*) glfwGetWin32Window(glfw_window);
-#elif defined(BIRD_PLATFORM_APPLE)
+#elif defined(MOLE_PLATFORM_APPLE)
   return (void*) glfwGetCocoaWindow(glfwWindow);
 #else
   return nullptr;
