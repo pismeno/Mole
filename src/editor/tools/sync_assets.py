@@ -50,23 +50,25 @@ for path in args.inspect_destination.rglob("*"):
             mf_json = {}
         
         cooked_assets = mf_json.get("cooked_assets") if isinstance(mf_json, dict) else []
-        missing_cooked = False
+        # Re-cook when a cooked asset is missing, or stale (source or .meta edited while the editor wasn't running)
+        source_mtime = max(path.stat().st_mtime, meta_path.stat().st_mtime)
+        needs_cook = False
         if not cooked_assets:
-            missing_cooked = True
+            needs_cook = True
         else:
             for cooked_asset in cooked_assets:
                 if isinstance(cooked_asset, dict):
                     asset_uuid = cooked_asset.get("uuid")
                     if asset_uuid:
                         asset_file = args.cook_destination / f"{asset_uuid}.asset"
-                        if not asset_file.is_file():
-                            missing_cooked = True
+                        if not asset_file.is_file() or asset_file.stat().st_mtime < source_mtime:
+                            needs_cook = True
                             break
                     else:
-                        missing_cooked = True
+                        needs_cook = True
                         break
-        
-        if missing_cooked:
+
+        if needs_cook:
             to_cook.append(str(path))
 
 # Run gen_asset_meta_files.py only if there are assets missing metadata
