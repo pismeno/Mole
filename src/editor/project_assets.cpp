@@ -77,6 +77,14 @@ ProjectAssets::ProjectAssets(const EditorContext& context) :
   file_system(context.os_context->file_system),
   asset_manager(context.resources_context->asset_manager) {}
 
+void ProjectAssets::mark_dirty() {
+  ++revision;
+}
+
+uint32_t ProjectAssets::get_revision() const {
+  return revision;
+}
+
 Result<nlohmann::json> ProjectAssets::read_meta_json(const std::string& asset_path) const {
   auto r_read_bytes = file_system->read_bytes(asset_path + ".meta");
   if (!r_read_bytes) return mole::fail("Failed to read asset's .meta file: " + r_read_bytes.error());

@@ -18,7 +18,7 @@
 
 namespace mole {
 
-ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project& project, ProjectAssets& project_assets) :
+ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets) :
   project(project),
   project_assets(project_assets),
   file_system(context.os_context->file_system),
@@ -27,7 +27,7 @@ ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project
   material_pool(context.resources_context->material_pool) {};
 ProjectAssetPipeline::~ProjectAssetPipeline() { process_orchestrator->flush_and_wait(); };
 
-Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project& project, ProjectAssets& project_assets) {
+Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project* project, ProjectAssets* project_assets) {
   auto project_asset_pipeline = std::unique_ptr<ProjectAssetPipeline>(new ProjectAssetPipeline(context, project, project_assets));
   
   MOLE_TRY_ASSIGN(project_asset_pipeline->assets_file_watcher, FileWatcher::create("project://assets/", context));
@@ -39,9 +39,10 @@ void ProjectAssetPipeline::update() {
   auto fw_events = assets_file_watcher->poll_events();
   // ONLY start the process if files actually changed
   if (fw_events.empty()) return;
+  project_assets->mark_dirty();
 
   // Get the root location of the project to calculate relative paths
-  std::filesystem::path project_root = project.get_location();
+  std::filesystem::path project_root = project->get_location();
   std::filesystem::path assets_root = project_root / "assets"; // Compare against the assets folder\
 
   auto r_python_path = file_system->resolve("exe://python/python.exe");
@@ -84,7 +85,7 @@ void ProjectAssetPipeline::update() {
     std::string path_for_uuids = rel_path.generic_string();
 
     if (fw_event.type == EFileWatchEventType::Deleted) {
-      auto r_remove = project_assets.remove(path_for_uuids);
+      auto r_remove = project_assets->remove(path_for_uuids);
       if (!r_remove) {
         std::cerr << "Failed to remove asset " << path_for_uuids << ": " << r_remove.error() << std::endl;
       }
@@ -105,7 +106,7 @@ void ProjectAssetPipeline::update() {
           auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
             // Loop through the paths for the assets we just cooked
             for (const std::string& rel_path : cooked_relative_paths) {
-              auto r_get_cooked_assets = project_assets.get_cooked_assets(rel_path);
+              auto r_get_cooked_assets = project_assets->get_cooked_assets(rel_path);
 
               if (!r_get_cooked_assets) {
                 std::cerr << "Failed to get cooked assets for " << rel_path << ": " << r_get_cooked_assets.error() << std::endl;
@@ -130,6 +131,7 @@ void ProjectAssetPipeline::update() {
                 }
               }
             }
+            project_assets->mark_dirty();
           });
           if (!r_cook_assets_process) {
             std::cerr << "Failed to start cook_assets_process" << std::endl;

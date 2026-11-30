@@ -1,6 +1,7 @@
 #pragma once
 
 #include <concepts>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,12 +45,17 @@ public:
   Result<std::vector<AssetInfo>> get_all_cooked_assets() const;
   Result<void> remove(std::string_view path) const;
   Result<void> make_file(std::string_view path) const;
+  /** @brief Bumps the revision; call whenever files under project://assets/ may have changed. */
+  void mark_dirty();
+  /** @brief Incremented on every change to project://assets/, lets panels cache listings without callbacks. */
+  [[nodiscard]] uint32_t get_revision() const;
 
 private:
   Result<nlohmann::json> read_meta_json(const std::string& asset_path) const;
 
   IFileSystem* file_system;
   AssetManager* asset_manager;
+  uint32_t revision = 0;
 };
 
 } // namespace mole

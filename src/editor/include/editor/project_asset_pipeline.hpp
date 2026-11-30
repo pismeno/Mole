@@ -23,14 +23,14 @@ public:
 
   void update();
   
-  static Result<std::unique_ptr<ProjectAssetPipeline>> create(const EditorContext& context, Project& project, ProjectAssets& project_assets);
+  static Result<std::unique_ptr<ProjectAssetPipeline>> create(const EditorContext& context, Project* project, ProjectAssets* project_assets);
 private:
-  explicit ProjectAssetPipeline(const EditorContext& context, Project& project, ProjectAssets& project_assets);
+  explicit ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets);
 
   std::unique_ptr<FileWatcher> assets_file_watcher;
 
-  Project& project;
-  ProjectAssets& project_assets;
+  Project* project;
+  ProjectAssets* project_assets;
 
   IFileSystem* file_system;
   ProcessOrchestrator* process_orchestrator; 

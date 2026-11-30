@@ -64,7 +64,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   file_system->mount("project", project_location);
   file_system->mount("assets", project_location / "cache");
 
-  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, *state->project, *state->project_assets));
+  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get()));
 
   auto r_python_path = file_system->resolve("exe://python/python.exe");
   if (!r_python_path) return mole::fail("Failed to resolve python interpreter: " + r_python_path.error());

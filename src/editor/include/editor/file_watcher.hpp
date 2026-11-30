@@ -25,7 +25,8 @@ struct FileWatchEvent {
 
 class FileWatcher {
 public:
-  ~FileWatcher() = default;
+  /** @brief Stops the watcher thread before the state its callback writes to is destroyed. */
+  ~FileWatcher();
 
   std::vector<FileWatchEvent> poll_events();
 

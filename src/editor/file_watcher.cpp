@@ -19,6 +19,11 @@ namespace mole {
 
 FileWatcher::FileWatcher(std::filesystem::path watch_path) : watch_path(std::move(watch_path)) {}
 
+FileWatcher::~FileWatcher() {
+  // wtr::watch's destructor joins its thread; its callback uses mutex/pending_events, which would otherwise die first
+  watcher.reset();
+}
+
 Result<std::unique_ptr<FileWatcher>> FileWatcher::create(std::string_view watch_path, const EditorContext& context) {
   auto r_resolve_path = context.os_context->file_system->resolve(watch_path);
   if (!r_resolve_path) return mole::fail(r_resolve_path.error());
