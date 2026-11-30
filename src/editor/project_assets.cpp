@@ -1,9 +1,11 @@
 #include "editor/project_assets.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -20,9 +22,46 @@
 
 namespace mole {
 
-ProjectAssets::ProjectAssets(const EditorContext& editor_context)
-    : file_system(editor_context.os_context->file_system),
-      asset_manager(editor_context.resources_context->asset_manager) {}
+namespace {
+
+constexpr std::string_view ASSETS_ROOT = "project://assets/";
+
+std::string to_asset_path(std::string_view path) {
+  return std::string(ASSETS_ROOT).append(path);
+}
+
+/** @brief Extracts the cooked asset entries from a parsed .meta file, skipping malformed entries. */
+Result<std::vector<AssetRef>> parse_cooked_assets(const nlohmann::json& json) {
+  auto cooked_assets_it = json.find("cooked_assets");
+  if (cooked_assets_it == json.end() || !cooked_assets_it->is_array()) {
+    return mole::fail("Asset's .meta file does not contain an array of cooked assets");
+  }
+
+  std::vector<AssetRef> assets;
+  assets.reserve(cooked_assets_it->size());
+
+  for (const auto& cooked_asset_recipe : *cooked_assets_it) {
+    if (!cooked_asset_recipe.is_object()) continue;
+
+    auto uuid_it = cooked_asset_recipe.find("uuid");
+    auto type_it = cooked_asset_recipe.find("type");
+    if (uuid_it == cooked_asset_recipe.end() || !uuid_it->is_string()) continue;
+    if (type_it == cooked_asset_recipe.end() || !type_it->is_number_unsigned()) continue;
+
+    assets.push_back(AssetRef{
+      .uuid = UUID::from_string(uuid_it->get<std::string>()),
+      .type = static_cast<EAssetType>(type_it->get<uint32_t>())
+    });
+  }
+
+  return assets;
+}
+
+} // namespace
+
+ProjectAssets::ProjectAssets(const EditorContext& context) :
+  file_system(context.os_context->file_system),
+  asset_manager(context.resources_context->asset_manager) {}
 
 Result<nlohmann::json> ProjectAssets::read_meta_json(const std::string& asset_path) const {
   auto r_read_bytes = file_system->read_bytes(asset_path + ".meta");
@@ -38,59 +77,79 @@ Result<nlohmann::json> ProjectAssets::read_meta_json(const std::string& asset_pa
   return json;
 }
 
-Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType requested_type) const {
-  std::string asset_path = std::string("project://assets/").append(path);
+Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType asset_type) const {
+  MOLE_TRY_ASSIGN(std::vector<UUID> uuids, get_cooked_uuids(path, asset_type));
+
+  if (uuids.empty()) {
+    return mole::fail("Asset '" + std::string(path) + "' does not contain a cooked asset of the requested type");
+  }
+
+  return uuids.front();
+}
+
+Result<std::vector<UUID>> ProjectAssets::get_cooked_uuids(std::string_view path, EAssetType asset_type) const {
+  MOLE_TRY_ASSIGN(std::vector<AssetRef> assets, get_cooked_assets(path));
+
+  std::vector<UUID> uuids;
+  for (const AssetRef& asset : assets) {
+    if (asset.type == asset_type) uuids.push_back(asset.uuid);
+  }
+
+  return uuids;
+}
+
+Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view path) const {
+  std::string asset_path = to_asset_path(path);
   auto r_is_file = file_system->is_file(asset_path);
 
   if (!r_is_file || !r_is_file.value() || asset_path.ends_with(".meta")) {
     return mole::fail("Asset path '" + std::string(path) + "' does not represent an asset");
   }
 
-  auto r_json = read_meta_json(asset_path);
-  if (!r_json) return mole::fail(r_json.error());
-
-  const nlohmann::json& json = r_json.value();
-  auto cooked_assets_it = json.find("cooked_assets");
-
-  if (cooked_assets_it == json.end() || !cooked_assets_it->is_array()) {
-    return mole::fail("Asset's .meta file does not contain an array of cooked assets");
-  }
-
-  for (const auto& cooked_asset_recipe : *cooked_assets_it) {
-    if (!cooked_asset_recipe["uuid"].is_string() || !cooked_asset_recipe["type"].is_number()) {
-      continue;
-    }
-
-    if (cooked_asset_recipe["type"].get<int>() == static_cast<int>(requested_type)) {
-      return UUID::from_string(cooked_asset_recipe["uuid"].get<std::string>());
-    }
-  }
-
-  return mole::fail("Asset does not contain a cooked asset of the requested type");
+  MOLE_TRY_ASSIGN(nlohmann::json json, read_meta_json(asset_path));
+  return parse_cooked_assets(json);
 }
 
-Result<std::vector<UUID>> ProjectAssets::get_cooked_uuids(std::string_view path) const {
-  std::string asset_path = std::string("project://assets/").append(path);
-  auto r_json = read_meta_json(asset_path);
-  if (!r_json) return mole::fail(r_json.error());
-
-  const nlohmann::json& json = r_json.value();
-  auto cooked_assets_it = json.find("cooked_assets");
-  if (cooked_assets_it == json.end() || !cooked_assets_it->is_array()) {
-    return mole::fail("Asset's .meta file does not contain an array of cooked assets");
-  }
+Result<std::vector<UUID>> ProjectAssets::get_all_cooked_uuids(EAssetType asset_type) const {
+  MOLE_TRY_ASSIGN(std::vector<AssetRef> assets, get_all_cooked_assets());
 
   std::vector<UUID> uuids;
-  for (const auto& cooked_asset_recipe : *cooked_assets_it) {
-    if (!cooked_asset_recipe["uuid"].is_string()) continue;
-    uuids.push_back(UUID::from_string(cooked_asset_recipe["uuid"].get<std::string>()));
+  for (const AssetRef& asset : assets) {
+    if (asset.type == asset_type) uuids.push_back(asset.uuid);
   }
 
   return uuids;
 }
 
+Result<std::vector<AssetRef>> ProjectAssets::get_all_cooked_assets() const {
+  MOLE_TRY_ASSIGN(std::filesystem::path assets_root, file_system->resolve(ASSETS_ROOT));
+
+  std::vector<AssetRef> assets;
+  std::error_code ec;
+  std::filesystem::recursive_directory_iterator it(assets_root, ec);
+  if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
+
+  for (; it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+    if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
+    if (!it->is_regular_file(ec) || it->path().extension() == ".meta") continue;
+
+    std::string rel_path = std::filesystem::relative(it->path(), assets_root, ec).generic_string();
+    if (ec) continue;
+
+    // Assets without a (valid) .meta file yet are pending meta generation, so they are skipped
+    auto r_cooked_assets = get_cooked_assets(rel_path);
+    if (!r_cooked_assets) continue;
+
+    std::vector<AssetRef> cooked_assets = std::move(r_cooked_assets).value();
+    assets.insert(assets.end(), cooked_assets.begin(), cooked_assets.end());
+  }
+  if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
+
+  return assets;
+}
+
 Result<void> ProjectAssets::remove(std::string_view path) const {
-  std::string asset_path = std::string("project://assets/").append(path);
+  std::string asset_path = to_asset_path(path);
 
   if (asset_path.ends_with(".meta")) {
     return mole::fail("Asset path '" + asset_path + "' does not represent an asset");
@@ -98,20 +157,13 @@ Result<void> ProjectAssets::remove(std::string_view path) const {
 
   // Attempt to clean up meta file and cooked assets if meta exists
   if (auto r_json = read_meta_json(asset_path)) {
-    const nlohmann::json& json = r_json.value();
-    auto cooked_assets_it = json.find("cooked_assets");
+    if (auto r_cooked_assets = parse_cooked_assets(r_json.value())) {
+      for (const AssetRef& cooked_asset : r_cooked_assets.value()) {
+        asset_manager->unload(cooked_asset.uuid);
 
-    if (cooked_assets_it != json.end() && cooked_assets_it->is_array()) {
-      for (const auto& cooked_asset_recipe : *cooked_assets_it) {
-        if (!cooked_asset_recipe["uuid"].is_string()) continue;
-
-        UUID uuid = UUID::from_string(cooked_asset_recipe["uuid"].get<std::string>());
-
-        asset_manager->unload(uuid);
-
-        auto r_remove_cooked = file_system->remove("assets://" + uuid.to_string() + ".asset");
+        auto r_remove_cooked = file_system->remove("assets://" + cooked_asset.uuid.to_string() + ".asset");
         if (!r_remove_cooked) {
-          std::cout << "Warning: Failed to remove cooked asset '" << uuid.to_string() << "': " << r_remove_cooked.error() << std::endl;
+          std::cout << "Warning: Failed to remove cooked asset '" << cooked_asset.uuid.to_string() << "': " << r_remove_cooked.error() << std::endl;
         }
       }
     }
@@ -132,10 +184,7 @@ Result<void> ProjectAssets::remove(std::string_view path) const {
 }
 
 Result<void> ProjectAssets::make_file(std::string_view path) const {
-  std::string asset_path = std::string("project://assets/").append(path);
-  auto r_make = file_system->make_file(asset_path);
-  if (!r_make) return mole::fail(r_make.error());
-  return mole::ok();
+  return file_system->make_file(to_asset_path(path));
 }
 
 } // mole

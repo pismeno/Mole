@@ -19,15 +19,18 @@ class IFileSystem;
 
 class ProjectAssets {
 public:
-  explicit ProjectAssets(const EditorContext& editor_context);
+  explicit ProjectAssets(const EditorContext& context);
   ~ProjectAssets() = default;
 
   template <std::derived_from<Asset> T>
   Result<UUID> resolve(std::string_view path) const {
     return resolve(path, T::ASSET_TYPE);
   }
-  Result<UUID> resolve(std::string_view path, EAssetType requested_type) const;
-  Result<std::vector<UUID>> get_cooked_uuids(std::string_view path) const;
+  Result<UUID> resolve(std::string_view path, EAssetType asset_type) const;
+  Result<std::vector<UUID>> get_cooked_uuids(std::string_view path, EAssetType asset_type) const;
+  Result<std::vector<AssetRef>> get_cooked_assets(std::string_view path) const;
+  Result<std::vector<UUID>> get_all_cooked_uuids(EAssetType asset_type) const;
+  Result<std::vector<AssetRef>> get_all_cooked_assets() const;
   Result<void> remove(std::string_view path) const;
   Result<void> make_file(std::string_view path) const;
 

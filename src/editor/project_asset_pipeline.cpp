@@ -105,15 +105,15 @@ void ProjectAssetPipeline::update() {
           auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
             // Loop through the paths for the assets we just cooked
             for (const std::string& rel_path : cooked_relative_paths) {
-              auto r_get_cooked_uuids = project_assets.get_cooked_uuids(rel_path);
+              auto r_get_cooked_assets = project_assets.get_cooked_assets(rel_path);
 
-              if (!r_get_cooked_uuids) {
-                std::cerr << "Failed to get cooked UUIDs for " << rel_path << ": " << r_get_cooked_uuids.error()
-                          << std::endl;
+              if (!r_get_cooked_assets) {
+                std::cerr << "Failed to get cooked assets for " << rel_path << ": " << r_get_cooked_assets.error() << std::endl;
                 continue;
               }
 
-              for (const UUID& uuid : r_get_cooked_uuids.value()) {
+              for (const AssetRef& cooked_asset : r_get_cooked_assets.value()) {
+                const UUID& uuid = cooked_asset.uuid;
                 auto r_reload = asset_manager->reload(uuid);
                 if (!r_reload) {
                   std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;
