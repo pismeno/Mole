@@ -6,10 +6,13 @@ Mole engine is still in early development, however these are some of the already
 
 - Node system (ECS-like architecture, utilizing Data-Oriented Design)
 - Material system, with custom fields, shaders
-- Vulkan renderer, capable of rendering 2d nodes from Scenes, applying materials to them
+- Vulkan renderer, capable of rendering 2d nodes from Scenes, applying materials to them, rendering to various render targets
 - Generic systems like: file system, asset manager, windowing
 - Material and Asset hot-reloading
 - Scene serde
+- Editor (ImGui):
+  - Scene Graph
+  - Node Inspector
 
 # Code Examples:
 - [scene.hpp](src/core/node_system/include/node_system/scene.hpp), [scene.cpp](src/core/node_system/scene.cpp)
