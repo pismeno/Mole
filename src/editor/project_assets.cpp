@@ -78,6 +78,9 @@ Result<nlohmann::json> ProjectAssets::read_meta_json(const std::string& asset_pa
 }
 
 Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType asset_type) const {
+  MOLE_TRY_ASSIGN(bool is_file, file_system->is_file(to_asset_path(path)));
+  if (!is_file) return mole::fail("Asset path '" + std::string(path) + "' does not represent an asset");
+
   MOLE_TRY_ASSIGN(std::vector<UUID> uuids, get_cooked_uuids(path, asset_type));
 
   if (uuids.empty()) {
@@ -100,14 +103,42 @@ Result<std::vector<UUID>> ProjectAssets::get_cooked_uuids(std::string_view path,
 
 Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view path) const {
   std::string asset_path = to_asset_path(path);
-  auto r_is_file = file_system->is_file(asset_path);
 
-  if (!r_is_file || !r_is_file.value() || asset_path.ends_with(".meta")) {
-    return mole::fail("Asset path '" + std::string(path) + "' does not represent an asset");
+  MOLE_TRY_ASSIGN(bool is_dir, file_system->is_dir(asset_path));
+  if (!is_dir) {
+    MOLE_TRY_ASSIGN(bool is_file, file_system->is_file(asset_path));
+    if (!is_file || asset_path.ends_with(".meta")) {
+      return mole::fail("Asset path '" + std::string(path) + "' does not represent an asset or a directory");
+    }
+
+    MOLE_TRY_ASSIGN(nlohmann::json json, read_meta_json(asset_path));
+    return parse_cooked_assets(json);
   }
 
-  MOLE_TRY_ASSIGN(nlohmann::json json, read_meta_json(asset_path));
-  return parse_cooked_assets(json);
+  MOLE_TRY_ASSIGN(std::filesystem::path dir_path, file_system->resolve(asset_path));
+  if (!asset_path.ends_with('/')) asset_path.push_back('/');
+
+  std::vector<AssetRef> assets;
+  std::error_code ec;
+  for (std::filesystem::recursive_directory_iterator it(dir_path, ec), end; !ec && it != end; it.increment(ec)) {
+    std::error_code entry_ec;
+    if (!it->is_regular_file(entry_ec) || it->path().extension() == ".meta") continue;
+
+    std::filesystem::path rel_path = std::filesystem::relative(it->path(), dir_path, entry_ec);
+    if (entry_ec) continue;
+
+    // Assets without a (valid) .meta file yet are pending meta generation, so they are skipped
+    auto r_json = read_meta_json(asset_path + rel_path.generic_string());
+    if (!r_json) continue;
+    auto r_cooked_assets = parse_cooked_assets(r_json.value());
+    if (!r_cooked_assets) continue;
+
+    std::vector<AssetRef> cooked_assets = std::move(r_cooked_assets).value();
+    assets.insert(assets.end(), cooked_assets.begin(), cooked_assets.end());
+  }
+  if (ec) return mole::fail("Failed to iterate asset directory '" + std::string(path) + "': " + ec.message());
+
+  return assets;
 }
 
 Result<std::vector<UUID>> ProjectAssets::get_all_cooked_uuids(EAssetType asset_type) const {
@@ -122,30 +153,7 @@ Result<std::vector<UUID>> ProjectAssets::get_all_cooked_uuids(EAssetType asset_t
 }
 
 Result<std::vector<AssetRef>> ProjectAssets::get_all_cooked_assets() const {
-  MOLE_TRY_ASSIGN(std::filesystem::path assets_root, file_system->resolve(ASSETS_ROOT));
-
-  std::vector<AssetRef> assets;
-  std::error_code ec;
-  std::filesystem::recursive_directory_iterator it(assets_root, ec);
-  if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
-
-  for (; it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-    if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
-    if (!it->is_regular_file(ec) || it->path().extension() == ".meta") continue;
-
-    std::string rel_path = std::filesystem::relative(it->path(), assets_root, ec).generic_string();
-    if (ec) continue;
-
-    // Assets without a (valid) .meta file yet are pending meta generation, so they are skipped
-    auto r_cooked_assets = get_cooked_assets(rel_path);
-    if (!r_cooked_assets) continue;
-
-    std::vector<AssetRef> cooked_assets = std::move(r_cooked_assets).value();
-    assets.insert(assets.end(), cooked_assets.begin(), cooked_assets.end());
-  }
-  if (ec) return mole::fail("Failed to iterate project assets: " + ec.message());
-
-  return assets;
+  return get_cooked_assets("");
 }
 
 Result<void> ProjectAssets::remove(std::string_view path) const {

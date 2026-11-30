@@ -28,6 +28,12 @@ public:
   }
   Result<UUID> resolve(std::string_view path, EAssetType asset_type) const;
   Result<std::vector<UUID>> get_cooked_uuids(std::string_view path, EAssetType asset_type) const;
+  /**
+   * @brief Lists cooked assets under a path relative to `project://assets/`.
+   *
+   * For an asset file, returns every asset cooked from it. For a directory, recursively returns the cooked assets of
+   * every asset file inside it, skipping files without a valid .meta file (e.g. still pending meta generation).
+   */
   Result<std::vector<AssetRef>> get_cooked_assets(std::string_view path) const;
   Result<std::vector<UUID>> get_all_cooked_uuids(EAssetType asset_type) const;
   Result<std::vector<AssetRef>> get_all_cooked_assets() const;
