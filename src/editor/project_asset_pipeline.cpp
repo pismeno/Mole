@@ -112,8 +112,8 @@ void ProjectAssetPipeline::update() {
                 continue;
               }
 
-              for (const AssetRef& cooked_asset : r_get_cooked_assets.value()) {
-                const UUID& uuid = cooked_asset.uuid;
+              for (const AssetInfo& asset_info : r_get_cooked_assets.value()) {
+                const UUID& uuid = asset_info.asset.uuid;
                 auto r_reload = asset_manager->reload(uuid);
                 if (!r_reload) {
                   std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;

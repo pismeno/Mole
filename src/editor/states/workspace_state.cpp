@@ -1,5 +1,6 @@
 #ifndef NOMINMAX
 #define NOMINMAX
+#include "editor/panels/asset_browser_panel.hpp"
 #endif
 
 #include "editor/states/workspace_state.hpp"
@@ -24,6 +25,7 @@
 #include "editor/panels/game_viewport_panel.hpp"
 #include "editor/panels/scene_hierarchy_panel.hpp"
 #include "editor/panels/node_inspector_panel.hpp"
+#include "editor/panels/asset_browser_panel.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene.hpp"
@@ -101,6 +103,7 @@ Result<void> WorkspaceState::create_panels(const EditorContext& context) {
   panels.push_back(std::move(game_viewport_panel));
   panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
   panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get(), command_history.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(project_assets.get()));
 
   return mole::ok();
 }

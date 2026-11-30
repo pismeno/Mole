@@ -57,6 +57,20 @@ Result<std::vector<AssetRef>> parse_cooked_assets(const nlohmann::json& json) {
   return assets;
 }
 
+/** @brief Extracts the cooked asset entries from a parsed .meta file, skipping malformed entries. */
+Result<std::vector<AssetInfo>> parse_cooked_assets_infos(const nlohmann::json& json, const std::string file_name) {
+  MOLE_TRY_ASSIGN(auto asset_refs, parse_cooked_assets(json));
+  std::vector<AssetInfo> assets;
+  for (const auto& asset_ref : asset_refs) {
+    assets.push_back(AssetInfo{
+      .file_name = file_name,
+      .asset = asset_ref
+    });
+  }
+
+  return assets;
+}
+
 } // namespace
 
 ProjectAssets::ProjectAssets(const EditorContext& context) :
@@ -91,17 +105,17 @@ Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType asset_type
 }
 
 Result<std::vector<UUID>> ProjectAssets::get_cooked_uuids(std::string_view path, EAssetType asset_type) const {
-  MOLE_TRY_ASSIGN(std::vector<AssetRef> assets, get_cooked_assets(path));
+  MOLE_TRY_ASSIGN(std::vector<AssetInfo> assets, get_cooked_assets(path));
 
   std::vector<UUID> uuids;
-  for (const AssetRef& asset : assets) {
-    if (asset.type == asset_type) uuids.push_back(asset.uuid);
+  for (const AssetInfo& asset_info : assets) {
+    if (asset_info.asset.type == asset_type) uuids.push_back(asset_info.asset.uuid);
   }
 
   return uuids;
 }
 
-Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view path) const {
+Result<std::vector<AssetInfo>> ProjectAssets::get_cooked_assets(std::string_view path) const {
   std::string asset_path = to_asset_path(path);
 
   MOLE_TRY_ASSIGN(bool is_dir, file_system->is_dir(asset_path));
@@ -110,15 +124,18 @@ Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view 
     if (!is_file || asset_path.ends_with(".meta")) {
       return mole::fail("Asset path '" + std::string(path) + "' does not represent an asset or a directory");
     }
+    auto r_resolve_asset = file_system->resolve(asset_path);
+    assert(r_resolve_asset);
+    std::string file_name = r_resolve_asset.value().filename().string();
 
     MOLE_TRY_ASSIGN(nlohmann::json json, read_meta_json(asset_path));
-    return parse_cooked_assets(json);
+    return parse_cooked_assets_infos(json, std::move(file_name));
   }
 
   MOLE_TRY_ASSIGN(std::filesystem::path dir_path, file_system->resolve(asset_path));
   if (!asset_path.ends_with('/')) asset_path.push_back('/');
 
-  std::vector<AssetRef> assets;
+  std::vector<AssetInfo> assets;
   std::error_code ec;
   for (std::filesystem::recursive_directory_iterator it(dir_path, ec), end; !ec && it != end; it.increment(ec)) {
     std::error_code entry_ec;
@@ -130,10 +147,10 @@ Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view 
     // Assets without a (valid) .meta file yet are pending meta generation, so they are skipped
     auto r_json = read_meta_json(asset_path + rel_path.generic_string());
     if (!r_json) continue;
-    auto r_cooked_assets = parse_cooked_assets(r_json.value());
+    auto r_cooked_assets = parse_cooked_assets_infos(r_json.value(), rel_path.filename().string());
     if (!r_cooked_assets) continue;
 
-    std::vector<AssetRef> cooked_assets = std::move(r_cooked_assets).value();
+    std::vector<AssetInfo> cooked_assets = std::move(r_cooked_assets).value();
     assets.insert(assets.end(), cooked_assets.begin(), cooked_assets.end());
   }
   if (ec) return mole::fail("Failed to iterate asset directory '" + std::string(path) + "': " + ec.message());
@@ -142,17 +159,17 @@ Result<std::vector<AssetRef>> ProjectAssets::get_cooked_assets(std::string_view 
 }
 
 Result<std::vector<UUID>> ProjectAssets::get_all_cooked_uuids(EAssetType asset_type) const {
-  MOLE_TRY_ASSIGN(std::vector<AssetRef> assets, get_all_cooked_assets());
+  MOLE_TRY_ASSIGN(std::vector<AssetInfo> assets, get_all_cooked_assets());
 
   std::vector<UUID> uuids;
-  for (const AssetRef& asset : assets) {
-    if (asset.type == asset_type) uuids.push_back(asset.uuid);
+  for (const AssetInfo& asset_info : assets) {
+    if (asset_info.asset.type == asset_type) uuids.push_back(asset_info.asset.uuid);
   }
 
   return uuids;
 }
 
-Result<std::vector<AssetRef>> ProjectAssets::get_all_cooked_assets() const {
+Result<std::vector<AssetInfo>> ProjectAssets::get_all_cooked_assets() const {
   return get_cooked_assets("");
 }
 

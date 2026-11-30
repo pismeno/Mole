@@ -59,6 +59,10 @@ struct UUID { // Implemented using Gemini AI
     return true;
   }
 
+  std::string string_identifier() const {
+    return to_string().substr(0, 8);
+  }
+
   static UUID from_string(const std::string& str) {
     UUID id;
 

@@ -17,6 +17,11 @@ struct EditorContext;
 class AssetManager;
 class IFileSystem;
 
+struct AssetInfo{
+  std::string file_name;
+  AssetRef asset;
+};
+
 class ProjectAssets {
 public:
   explicit ProjectAssets(const EditorContext& context);
@@ -34,9 +39,9 @@ public:
    * For an asset file, returns every asset cooked from it. For a directory, recursively returns the cooked assets of
    * every asset file inside it, skipping files without a valid .meta file (e.g. still pending meta generation).
    */
-  Result<std::vector<AssetRef>> get_cooked_assets(std::string_view path) const;
+  Result<std::vector<AssetInfo>> get_cooked_assets(std::string_view path) const;
   Result<std::vector<UUID>> get_all_cooked_uuids(EAssetType asset_type) const;
-  Result<std::vector<AssetRef>> get_all_cooked_assets() const;
+  Result<std::vector<AssetInfo>> get_all_cooked_assets() const;
   Result<void> remove(std::string_view path) const;
   Result<void> make_file(std::string_view path) const;
 
