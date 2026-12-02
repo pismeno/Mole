@@ -1,5 +1,7 @@
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -145,5 +147,70 @@ TEST_CASE("WindowsFileSystem: exists, is_file, and is_dir") {
 
   // Cleanup
   std::error_code ec;
+  std::filesystem::remove_all(temp_dir, ec);
+}
+
+TEST_CASE("WindowsFileSystem: list_dir") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::error_code ec;
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_fs_list_dir_test";
+  std::filesystem::remove_all(temp_dir, ec);
+  std::filesystem::create_directories(temp_dir / "sub");
+  std::filesystem::create_directories(temp_dir / "empty");
+  {
+    std::ofstream ofs(temp_dir / "a.txt", std::ios::binary);
+    ofs << "12345";
+  }
+  {
+    std::ofstream ofs(temp_dir / "sub" / "nested.txt");
+    ofs << "nested";
+  }
+
+  fs->mount("listdir", temp_dir);
+
+  SUBCASE("root listing") {
+    auto r_list = fs->list_dir("listdir://");
+    REQUIRE(r_list.is_ok());
+    std::vector<DirEntry> entries = std::move(r_list).value();
+    REQUIRE(entries.size() == 3);
+
+    std::set<std::string> names;
+    for (const DirEntry& entry : entries) {
+      names.insert(entry.name);
+      if (entry.name == "a.txt") {
+        CHECK(entry.type == EDirEntryType::FILE);
+        CHECK(entry.size == 5);
+        CHECK(entry.last_write_time != 0);
+      } else {
+        CHECK(entry.type == EDirEntryType::DIRECTORY);
+      }
+    }
+    CHECK(names == std::set<std::string>{"a.txt", "sub", "empty"});
+  }
+
+  SUBCASE("subdirectory") {
+    auto r_list = fs->list_dir("listdir://sub");
+    REQUIRE(r_list.is_ok());
+    std::vector<DirEntry> entries = std::move(r_list).value();
+    REQUIRE(entries.size() == 1);
+    CHECK(entries[0].name == "nested.txt");
+    CHECK(entries[0].type == EDirEntryType::FILE);
+  }
+
+  SUBCASE("empty directory") {
+    auto r_list = fs->list_dir("listdir://empty");
+    REQUIRE(r_list.is_ok());
+    CHECK(r_list.value().empty());
+  }
+
+  SUBCASE("errors") {
+    CHECK_FALSE(fs->list_dir("listdir://a.txt").is_ok());
+    CHECK_FALSE(fs->list_dir("listdir://missing").is_ok());
+    CHECK_FALSE(fs->list_dir("unmounted://x").is_ok());
+  }
+
   std::filesystem::remove_all(temp_dir, ec);
 }

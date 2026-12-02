@@ -36,14 +36,20 @@ Result<std::unique_ptr<FileWatcher>> FileWatcher::create(std::string_view watch_
 
 void FileWatcher::start() {
   watcher = std::make_unique<wtr::watch>(watch_path, [this](wtr::event const& event) {
-    if (event.path_type == wtr::event::path_type::file) {
-      if (event.effect_type == wtr::event::effect_type::modify) {
-        push_event(event.path_name, EFileWatchEventType::Modified);
-      } else if (event.effect_type == wtr::event::effect_type::create) {
-        push_event(event.path_name, EFileWatchEventType::Created);
-      } else if (event.effect_type == wtr::event::effect_type::destroy) {
-        push_event(event.path_name, EFileWatchEventType::Deleted);
-      }
+    EFileWatchPathType path_type;
+    switch (event.path_type) {
+      case wtr::event::path_type::file:
+      case wtr::event::path_type::hard_link: path_type = EFileWatchPathType::FILE; break;
+      case wtr::event::path_type::dir: path_type = EFileWatchPathType::DIRECTORY; break;
+      default: return; // includes the library's own `watcher` status events
+    }
+
+    switch (event.effect_type) {
+      case wtr::event::effect_type::modify: push_event(event.path_name, EFileWatchEventType::Modified, path_type, {}); break;
+      case wtr::event::effect_type::create: push_event(event.path_name, EFileWatchEventType::Created, path_type, {}); break;
+      case wtr::event::effect_type::destroy: push_event(event.path_name, EFileWatchEventType::Deleted, path_type, {}); break;
+      case wtr::event::effect_type::rename: push_event(event.path_name, EFileWatchEventType::Renamed, path_type, event.associated ? event.associated->path_name : std::filesystem::path{}); break;
+      default: break;
     }
   });
 }
@@ -56,7 +62,12 @@ std::vector<FileWatchEvent> FileWatcher::poll_events() {
   for (auto it = pending_events.begin(); it != pending_events.end();) {
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - it->second.last_event_time);
     if (elapsed >= debounce_delay) {
-      events_to_process.push_back({it->first, it->second.type});
+      events_to_process.push_back(FileWatchEvent{
+        .path = it->first,
+        .type = it->second.type,
+        .path_type = it->second.path_type,
+        .renamed_to = it->second.renamed_to
+      });
       it = pending_events.erase(it);
     } else {
       ++it;
@@ -66,7 +77,7 @@ std::vector<FileWatchEvent> FileWatcher::poll_events() {
   return events_to_process;
 }
 
-void FileWatcher::push_event(std::filesystem::path path, EFileWatchEventType type) {
+void FileWatcher::push_event(std::filesystem::path path, EFileWatchEventType type, EFileWatchPathType path_type, std::filesystem::path renamed_to) {
   std::lock_guard<std::mutex> lock(mutex);
 
   auto it = pending_events.find(path);
@@ -76,9 +87,9 @@ void FileWatcher::push_event(std::filesystem::path path, EFileWatchEventType typ
       it->second.last_event_time = std::chrono::steady_clock::now();
       return;
     }
-    it->second = {type, std::chrono::steady_clock::now()};
+    it->second = {type, path_type, std::move(renamed_to), std::chrono::steady_clock::now()};
   } else {
-    pending_events[std::move(path)] = {type, std::chrono::steady_clock::now()};
+    pending_events[std::move(path)] = {type, path_type, std::move(renamed_to), std::chrono::steady_clock::now()};
   }
 }
 

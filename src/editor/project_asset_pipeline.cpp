@@ -4,6 +4,7 @@
 #include <utility>
 #include <iostream>
 
+#include "editor/asset_tree.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/file_watcher.hpp"
 #include "editor/project.hpp"
@@ -39,7 +40,6 @@ void ProjectAssetPipeline::update() {
   auto fw_events = assets_file_watcher->poll_events();
   // ONLY start the process if files actually changed
   if (fw_events.empty()) return;
-  project_assets->mark_dirty();
 
   // Get the root location of the project to calculate relative paths
   std::filesystem::path project_root = project->get_location();
@@ -76,12 +76,16 @@ void ProjectAssetPipeline::update() {
   std::vector<std::string> cooked_relative_paths;
   
   for (const auto& fw_event : fw_events) {
+    // Directory changes only affect the asset tree, which is rebuilt after this loop
+    if (fw_event.path_type == EFileWatchPathType::DIRECTORY) continue;
+    // Renames also only refresh the tree via the rebuild below; moving the .meta along with the file is a known gap
+    if (fw_event.type == EFileWatchEventType::Renamed) continue;
     if (fw_event.path.extension() == ".meta") continue;
 
     // 1. Strip the absolute path down to just the filename/subfolders (e.g., test.txt)
     std::filesystem::path rel_path = std::filesystem::relative(fw_event.path, assets_root);
 
-    // 2. Pass just the relative path, since get_cooked_uuids is internally prepending the base assets path
+    // 2. ProjectAssets and the asset tree use paths relative to project://assets/
     std::string path_for_uuids = rel_path.generic_string();
 
     if (fw_event.type == EFileWatchEventType::Deleted) {
@@ -99,22 +103,31 @@ void ProjectAssetPipeline::update() {
     files_added = true;
   }
 
+  if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
+    std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+  }
+
   if (files_added) {
     // Capture cooked_relative_paths by value so the async callbacks can safely access it later
     auto r_gen_meta_files_process =
         process_orchestrator->spawn(meta_files_command, [this, cook_command, cooked_relative_paths] {
           auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
+            // Rebuild first so the tree picks up the .meta files gen_asset_meta_files.py just wrote
+            if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
+              std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+            }
+            const AssetTree& tree = project_assets->get_tree();
+
             // Loop through the paths for the assets we just cooked
             for (const std::string& rel_path : cooked_relative_paths) {
-              auto r_get_cooked_assets = project_assets->get_cooked_assets(rel_path);
-
-              if (!r_get_cooked_assets) {
-                std::cerr << "Failed to get cooked assets for " << rel_path << ": " << r_get_cooked_assets.error() << std::endl;
+              uint32_t file = tree.find_file(rel_path);
+              if (file == AssetTree::INVALID_INDEX || tree.files[file].state != EAssetFileState::META_READY) {
+                std::cerr << "Failed to get cooked assets for " << rel_path << ": no valid .meta file" << std::endl;
                 continue;
               }
 
-              for (const AssetInfo& asset_info : r_get_cooked_assets.value()) {
-                const UUID& uuid = asset_info.asset.uuid;
+              for (const AssetRef& cooked : tree.cooked_of(file)) {
+                const UUID& uuid = cooked.uuid;
                 auto r_reload = asset_manager->reload(uuid);
                 if (!r_reload) {
                   std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;
@@ -131,7 +144,6 @@ void ProjectAssetPipeline::update() {
                 }
               }
             }
-            project_assets->mark_dirty();
           });
           if (!r_cook_assets_process) {
             std::cerr << "Failed to start cook_assets_process" << std::endl;
