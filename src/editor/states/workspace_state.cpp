@@ -1,5 +1,6 @@
 #ifndef NOMINMAX
 #define NOMINMAX
+#include "editor/panels/asset_browser_panel.hpp"
 #endif
 
 #include "editor/states/workspace_state.hpp"
@@ -24,6 +25,7 @@
 #include "editor/panels/game_viewport_panel.hpp"
 #include "editor/panels/scene_hierarchy_panel.hpp"
 #include "editor/panels/node_inspector_panel.hpp"
+#include "editor/panels/asset_browser_panel.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene.hpp"
@@ -62,7 +64,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   file_system->mount("project", project_location);
   file_system->mount("assets", project_location / "cache");
 
-  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, *state->project, *state->project_assets));
+  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get()));
 
   auto r_python_path = file_system->resolve("exe://python/python.exe");
   if (!r_python_path) return mole::fail("Failed to resolve python interpreter: " + r_python_path.error());
@@ -76,6 +78,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   if (!r_spawn_sync) return mole::fail("Failed to spawn sync_assets.py: " + r_spawn_sync.error());
 
   context.process_orchestrator->flush_and_wait(); // wait for asset sync before continuing
+  MOLE_TRY(state->project_assets->rebuild_asset_tree());
 
   MOLE_TRY_ASSIGN(UUID scene_defs_uuid, state->project_assets->resolve("scene_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
   MOLE_TRY_ASSIGN(AssetHandle<TextAsset> scene_defs, state->asset_manager->acquire<TextAsset>(scene_defs_uuid));
@@ -101,6 +104,7 @@ Result<void> WorkspaceState::create_panels(const EditorContext& context) {
   panels.push_back(std::move(game_viewport_panel));
   panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
   panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get(), command_history.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(project_assets.get()));
 
   return mole::ok();
 }

@@ -42,6 +42,34 @@ std::wstring utf8_to_utf16(std::string_view utf8_str) {
 
   return result;
 }
+
+// Internal helper to convert Windows UTF-16 strings to engine UTF-8 strings
+std::string utf16_to_utf8(std::wstring_view utf16_str) {
+  if (utf16_str.empty()) return {};
+
+  int size_needed = WideCharToMultiByte(CP_UTF8, 0, utf16_str.data(), static_cast<int>(utf16_str.size()), nullptr, 0, nullptr, nullptr);
+  std::string result(size_needed, 0);
+  WideCharToMultiByte(CP_UTF8, 0, utf16_str.data(), static_cast<int>(utf16_str.size()), result.data(), size_needed, nullptr, nullptr);
+
+  return result;
+}
+
+// RAII wrapper for FindFirstFile handles, which must be closed with FindClose (not CloseHandle)
+class scoped_find_handle {
+public:
+  explicit scoped_find_handle(HANDLE raw_handle) : handle(raw_handle) {}
+
+  ~scoped_find_handle() {
+    if (handle != INVALID_HANDLE_VALUE) {
+      FindClose(handle);
+    }
+  }
+
+  HANDLE get() const { return handle; }
+
+private:
+  HANDLE handle;
+};
 } // anonymous namespace
 
 Result<std::filesystem::path> WindowsFileSystem::resolve(std::string_view virtual_path) const {
@@ -304,6 +332,58 @@ Result<bool> WindowsFileSystem::is_dir(std::string_view virtual_path) const {
   }
 
   return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+Result<std::vector<DirEntry>> WindowsFileSystem::list_dir(std::string_view virtual_path) const {
+  auto r_resolve = resolve(virtual_path);
+  if (!r_resolve) {
+    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
+  }
+  std::filesystem::path resolved = std::move(r_resolve).value();
+
+  std::wstring wpath = utf8_to_utf16(resolved.string());
+  DWORD attributes = GetFileAttributesW(wpath.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    return fail("Not a directory: " + resolved.string());
+  }
+
+  std::wstring pattern = wpath;
+  if (!pattern.empty() && pattern.back() != L'\\' && pattern.back() != L'/') pattern.push_back(L'\\');
+  pattern.push_back(L'*');
+
+  std::vector<DirEntry> entries;
+  WIN32_FIND_DATAW data;
+  scoped_find_handle find(FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH));
+  if (find.get() == INVALID_HANDLE_VALUE) {
+    if (GetLastError() == ERROR_FILE_NOT_FOUND) return entries;
+    return fail("Failed to list directory: " + resolved.string());
+  }
+
+  do {
+    std::wstring_view wname = data.cFileName;
+    if (wname == L"." || wname == L"..") continue;
+
+    EDirEntryType type = EDirEntryType::FILE;
+    if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+      type = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ? EDirEntryType::LINK : EDirEntryType::DIRECTORY;
+    }
+
+    uint64_t size = type == EDirEntryType::FILE ? (static_cast<uint64_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow : 0;
+    uint64_t write_time = (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
+
+    entries.push_back(DirEntry{
+      .name = utf16_to_utf8(wname),
+      .type = type,
+      .size = size,
+      .last_write_time = write_time
+    });
+  } while (FindNextFileW(find.get(), &data));
+
+  if (GetLastError() != ERROR_NO_MORE_FILES) {
+    return fail("Failed to list directory: " + resolved.string());
+  }
+
+  return entries;
 }
 
 Result<uint64_t> WindowsFileSystem::get_file_size(std::string_view path) const {

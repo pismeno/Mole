@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include "editor/asset_type_name.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/creflector.hpp"
 #include "utils/json_reflector.hpp"
@@ -21,25 +22,7 @@ namespace {
 constexpr float DRAG_SPEED = 0.1f;
 constexpr size_t TEXT_BUFFER_SIZE = 256;
 
-const char* asset_type_name(EAssetType type) {
-  switch (type) {
-    case EAssetType::Text: return "Text";
-    case EAssetType::GenericBinary: return "Binary";
-    case EAssetType::VertexShader: return "Vertex Shader";
-    case EAssetType::FragmentShader: return "Fragment Shader";
-    case EAssetType::ComputeShader: return "Compute Shader";
-    case EAssetType::GeometryShader: return "Geometry Shader";
-    case EAssetType::TessControlShader: return "Tess Control Shader";
-    case EAssetType::TessEvaluationShader: return "Tess Evaluation Shader";
-    case EAssetType::Image: return "Image";
-    case EAssetType::Scene: return "Scene";
-    case EAssetType::Material: return "Material";
-    case EAssetType::Unkown: break;
-  }
-  return "Asset";
-}
-
-} // anonymous
+} // namespace
 
 ImGuiReflector::ImGuiReflector(nlohmann::json& output) :
   json_writer(output) {}
@@ -157,7 +140,7 @@ void ImGuiReflector::field(const char* name, AssetRef& value) {
     }
 
     ImGui::SameLine();
-    ImGui::TextDisabled("%s", asset_type_name(temp.type));
+    ImGui::TextDisabled("%s", asset_type_name(temp.type).c_str());
   }
   serialize_field(json_writer, name, temp);
 }

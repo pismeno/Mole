@@ -4,6 +4,7 @@
 #include <utility>
 #include <iostream>
 
+#include "editor/asset_tree.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/file_watcher.hpp"
 #include "editor/project.hpp"
@@ -18,7 +19,7 @@
 
 namespace mole {
 
-ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project& project, ProjectAssets& project_assets) :
+ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets) :
   project(project),
   project_assets(project_assets),
   file_system(context.os_context->file_system),
@@ -27,7 +28,7 @@ ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project
   material_pool(context.resources_context->material_pool) {};
 ProjectAssetPipeline::~ProjectAssetPipeline() { process_orchestrator->flush_and_wait(); };
 
-Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project& project, ProjectAssets& project_assets) {
+Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project* project, ProjectAssets* project_assets) {
   auto project_asset_pipeline = std::unique_ptr<ProjectAssetPipeline>(new ProjectAssetPipeline(context, project, project_assets));
   
   MOLE_TRY_ASSIGN(project_asset_pipeline->assets_file_watcher, FileWatcher::create("project://assets/", context));
@@ -41,7 +42,7 @@ void ProjectAssetPipeline::update() {
   if (fw_events.empty()) return;
 
   // Get the root location of the project to calculate relative paths
-  std::filesystem::path project_root = project.get_location();
+  std::filesystem::path project_root = project->get_location();
   std::filesystem::path assets_root = project_root / "assets"; // Compare against the assets folder\
 
   auto r_python_path = file_system->resolve("exe://python/python.exe");
@@ -75,16 +76,20 @@ void ProjectAssetPipeline::update() {
   std::vector<std::string> cooked_relative_paths;
   
   for (const auto& fw_event : fw_events) {
+    // Directory changes only affect the asset tree, which is rebuilt after this loop
+    if (fw_event.path_type == EFileWatchPathType::DIRECTORY) continue;
+    // Renames also only refresh the tree via the rebuild below; moving the .meta along with the file is a known gap
+    if (fw_event.type == EFileWatchEventType::Renamed) continue;
     if (fw_event.path.extension() == ".meta") continue;
 
     // 1. Strip the absolute path down to just the filename/subfolders (e.g., test.txt)
     std::filesystem::path rel_path = std::filesystem::relative(fw_event.path, assets_root);
 
-    // 2. Pass just the relative path, since get_cooked_uuids is internally prepending the base assets path
+    // 2. ProjectAssets and the asset tree use paths relative to project://assets/
     std::string path_for_uuids = rel_path.generic_string();
 
     if (fw_event.type == EFileWatchEventType::Deleted) {
-      auto r_remove = project_assets.remove(path_for_uuids);
+      auto r_remove = project_assets->remove(path_for_uuids);
       if (!r_remove) {
         std::cerr << "Failed to remove asset " << path_for_uuids << ": " << r_remove.error() << std::endl;
       }
@@ -98,22 +103,31 @@ void ProjectAssetPipeline::update() {
     files_added = true;
   }
 
+  if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
+    std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+  }
+
   if (files_added) {
     // Capture cooked_relative_paths by value so the async callbacks can safely access it later
     auto r_gen_meta_files_process =
         process_orchestrator->spawn(meta_files_command, [this, cook_command, cooked_relative_paths] {
           auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
+            // Rebuild first so the tree picks up the .meta files gen_asset_meta_files.py just wrote
+            if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
+              std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+            }
+            const AssetTree& tree = project_assets->get_tree();
+
             // Loop through the paths for the assets we just cooked
             for (const std::string& rel_path : cooked_relative_paths) {
-              auto r_get_cooked_uuids = project_assets.get_cooked_uuids(rel_path);
-
-              if (!r_get_cooked_uuids) {
-                std::cerr << "Failed to get cooked UUIDs for " << rel_path << ": " << r_get_cooked_uuids.error()
-                          << std::endl;
+              uint32_t file = tree.find_file(rel_path);
+              if (file == AssetTree::INVALID_INDEX || tree.files[file].state != EAssetFileState::META_READY) {
+                std::cerr << "Failed to get cooked assets for " << rel_path << ": no valid .meta file" << std::endl;
                 continue;
               }
 
-              for (const UUID& uuid : r_get_cooked_uuids.value()) {
+              for (const AssetRef& cooked : tree.cooked_of(file)) {
+                const UUID& uuid = cooked.uuid;
                 auto r_reload = asset_manager->reload(uuid);
                 if (!r_reload) {
                   std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;

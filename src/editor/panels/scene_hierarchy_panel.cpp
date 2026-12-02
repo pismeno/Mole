@@ -32,9 +32,12 @@ Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
 
 void SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   std::vector<NodeID> children = scene->get_nodes_children(node_id);
+  auto node_type = std::string(scene->get_node_type(node_id));
   auto r_uuid = scene->get_uuid(node_id);
-  std::string uuid_string = r_uuid ? r_uuid.value().to_string() : std::string("?");
-  std::string label = std::string(scene->get_node_type(node_id)) + " (" + uuid_string.substr(0, 8) + ")##" + uuid_string;
+  
+  std::string label = r_uuid
+      ? node_type + " (" + r_uuid.value().string_identifier() + ")##" + r_uuid.value().to_string()
+      : node_type + " (?)##?";
 
   ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
   if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;

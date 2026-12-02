@@ -1,12 +1,13 @@
 #pragma once
 
 #include <concepts>
+#include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "editor/asset_tree.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
@@ -17,25 +18,33 @@ struct EditorContext;
 class AssetManager;
 class IFileSystem;
 
+
 class ProjectAssets {
 public:
-  explicit ProjectAssets(const EditorContext& editor_context);
+  explicit ProjectAssets(const EditorContext& context);
   ~ProjectAssets() = default;
 
   template <std::derived_from<Asset> T>
   Result<UUID> resolve(std::string_view path) const {
     return resolve(path, T::ASSET_TYPE);
   }
-  Result<UUID> resolve(std::string_view path, EAssetType requested_type) const;
-  Result<std::vector<UUID>> get_cooked_uuids(std::string_view path) const;
+  /** @brief UUID of the first asset of the given type cooked from a file (path relative to `project://assets/`), looked up in the asset tree. */
+  Result<UUID> resolve(std::string_view path, EAssetType asset_type) const;
   Result<void> remove(std::string_view path) const;
   Result<void> make_file(std::string_view path) const;
+  /** @brief Rebuilds the asset tree from disk and bumps the revision on success, keeping the old tree on failure. Call whenever project://assets/ may have changed. */
+  Result<void> rebuild_asset_tree();
+  [[nodiscard]] uint32_t get_asset_tree_version() const;
+  [[nodiscard]] const AssetTree& get_tree() const;
 
 private:
   Result<nlohmann::json> read_meta_json(const std::string& asset_path) const;
+  Result<AssetTree> build_tree() const;
 
   IFileSystem* file_system;
   AssetManager* asset_manager;
+  uint32_t asset_tree_version = 0;
+  AssetTree tree;
 };
 
 } // namespace mole

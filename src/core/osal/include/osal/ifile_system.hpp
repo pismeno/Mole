@@ -3,12 +3,32 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "utils/result.hpp"
 
 namespace mole {
+
+/** @brief Kind of a directory entry. LINK is a directory that is a reparse point (junction/symlink); don't descend into it. */
+enum class EDirEntryType : uint8_t {
+  FILE,
+  DIRECTORY,
+  LINK
+};
+
+/** @brief One entry of a non-recursive directory listing. */
+struct DirEntry {
+  /** @brief UTF-8 file name only (no directory part). */
+  std::string name;
+  /** @brief Kind of the entry. */
+  EDirEntryType type;
+  /** @brief Size in bytes, 0 for directories. */
+  uint64_t size;
+  /** @brief Opaque, platform-specific tick count; only meaningful for equality comparison. */
+  uint64_t last_write_time;
+};
 
 class IFileSystem {
 public:
@@ -69,6 +89,12 @@ public:
   virtual Result<bool> is_dir(std::string_view virtual_path) const = 0;
 
   /**
+   * @brief Lists the direct children of a directory (non-recursive, excludes "." and "..", unsorted).
+   * @return Failed Result if the path can't be resolved, doesn't exist, or isn't a directory.
+   */
+  virtual Result<std::vector<DirEntry>> list_dir(std::string_view virtual_path) const = 0;
+
+  /**
    * @return The size of the file in bytes. Failed Result if the file could not be read from.
    */
   virtual Result<uint64_t> get_file_size(std::string_view virtual_path) const = 0;
@@ -80,4 +106,4 @@ public:
   static Result<std::unique_ptr<IFileSystem>> create();
 };
 
-} // namespace mole
+} // mole

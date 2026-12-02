@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -16,16 +17,30 @@ namespace mole {
 
 struct EditorContext;
 
-enum class EFileWatchEventType { Created, Modified, Deleted };
+enum class EFileWatchEventType {
+  Created,
+  Modified,
+  Deleted,
+  Renamed
+};
+
+enum class EFileWatchPathType : uint8_t {
+  FILE,
+  DIRECTORY
+};
 
 struct FileWatchEvent {
   std::filesystem::path path;
   EFileWatchEventType type;
+  EFileWatchPathType path_type;
+  /** @brief New path of a rename; empty unless type == Renamed. */
+  std::filesystem::path renamed_to;
 };
 
 class FileWatcher {
 public:
-  ~FileWatcher() = default;
+  /** @brief Stops the watcher thread before the state its callback writes to is destroyed. */
+  ~FileWatcher();
 
   std::vector<FileWatchEvent> poll_events();
 
@@ -35,10 +50,12 @@ private:
   explicit FileWatcher(std::filesystem::path watch_path);
 
   void start();
-  void push_event(std::filesystem::path path, EFileWatchEventType type);
+  void push_event(std::filesystem::path path, EFileWatchEventType type, EFileWatchPathType path_type, std::filesystem::path renamed_to);
 
   struct PendingEvent {
     EFileWatchEventType type;
+    EFileWatchPathType path_type;
+    std::filesystem::path renamed_to;
     std::chrono::steady_clock::time_point last_event_time;
   };
 
