@@ -32,6 +32,7 @@ public:
   Result<bool> exists(std::string_view virtual_path) const override;
   Result<bool> is_file(std::string_view virtual_path) const override;
   Result<bool> is_dir(std::string_view virtual_path) const override;
+  Result<std::vector<DirEntry>> list_dir(std::string_view virtual_path) const override;
   Result<uint64_t> get_file_size(std::string_view path) const override;
 
 private:
