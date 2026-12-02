@@ -8,6 +8,7 @@
 #include "editor/asset_tree.hpp"
 #include "editor/asset_type_name.hpp"
 #include "editor/project_assets.hpp"
+#include "editor/im_gui_reflector.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
@@ -30,6 +31,15 @@ void draw_folder_contents(const AssetTree& tree, uint32_t folder_index) {
   for (uint32_t file = folder.first_file; file < folder.first_file + folder.file_count; ++file) {
     for (const AssetRef& asset : tree.cooked_of(file)) {
       ImGui::Selectable(gen_asset_node_name(tree, file, asset).c_str());
+      if (ImGui::BeginDragDropSource()) {
+        AssetDragPayload payload{
+          .uuid = asset.uuid,
+          .type = asset.type
+        };
+        ImGui::SetDragDropPayload(ASSET_DRAG_PAYLOAD_TYPE, &payload, sizeof(payload));
+        ImGui::Text("%s", tree.files[file].name.c_str());
+        ImGui::EndDragDropSource();
+      }
     }
   }
 }
