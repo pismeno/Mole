@@ -8,13 +8,17 @@ endif()
 
 add_compile_definitions(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS=1)
 
-add_library(MoleUtils INTERFACE)
+add_library(MoleUtils STATIC)
 
-target_sources(MoleUtils INTERFACE
+target_sources(MoleUtils PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_read_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_write_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure_format.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/result.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure_format.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/string_hash.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/counter.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/uuid.hpp
@@ -23,7 +27,8 @@ target_sources(MoleUtils INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/slot_map.hpp
 )
 
-target_include_directories(MoleUtils INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/utils/include)
+target_include_directories(MoleUtils PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/utils/include "${CMAKE_SOURCE_DIR}/external/json/include")
+target_link_libraries(MoleUtils PUBLIC glm::glm)
 
 add_library(MoleOSAL STATIC)
 
@@ -37,12 +42,17 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/ifile_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/logger.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/console_sink.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iwindow.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iinputs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/input_codes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ifile_system.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/os_context.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ilog_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/logger.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/console_sink.hpp
 )
 
 target_include_directories(MoleOSAL PUBLIC 
@@ -53,11 +63,11 @@ target_include_directories(MoleOSAL PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(MoleOSAL PUBLIC
         glm::glm
+        MoleUtils
 )
 
 target_link_libraries(MoleOSAL PRIVATE
         glfw
-        MoleUtils
 )
 
 add_library(MoleResources STATIC)
@@ -156,6 +166,8 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_pipeline_cache.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_material_handler.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_material_handler.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_result.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_result.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/quad.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/combined_shader_key.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/render_batch.hpp

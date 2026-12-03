@@ -6,11 +6,13 @@
 #include <doctest/doctest.h>
 
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
 #include "resources/resources_context.hpp"
+#include "utils/failure_format.hpp"
 #include "utils/uuid.hpp"
 
 using namespace mole;
@@ -25,7 +27,11 @@ TEST_CASE("AssetManager: acquire after unload uses pool without disk dependency"
 
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{ .file_system = fs.get() };
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{ .os_context = &os_ctx };
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -96,6 +102,37 @@ TEST_CASE("AssetManager: acquire after unload uses pool without disk dependency"
   CHECK(handle.get_version() == 2);
 
   // Clean up
+  std::filesystem::remove_all(temp_dir);
+}
+
+TEST_CASE("AssetManager: acquiring a missing asset yields a trace naming the asset") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_asset_mgr_trace_test";
+  std::filesystem::create_directories(temp_dir);
+  fs->mount("assets", temp_dir);
+
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{ .os_context = &os_ctx };
+
+  auto r_mgr = AssetManager::create(res_ctx);
+  REQUIRE(r_mgr.is_ok());
+  auto mgr = std::move(r_mgr).value();
+
+  UUID missing_uuid = UUID::generate_v4();
+  auto r_handle = mgr->acquire<TextAsset>(missing_uuid);
+  REQUIRE(!r_handle.is_ok());
+  CHECK(r_handle.failure().trace().size() >= 2);
+
+  std::string text = format_failure(r_handle.failure());
+  CHECK(text.find("asset " + missing_uuid.to_string()) != std::string::npos);
+
   std::filesystem::remove_all(temp_dir);
 }
 

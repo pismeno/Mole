@@ -10,7 +10,6 @@
 #include <memory>
 #include <utility>
 #include <vector>
-#include <iostream>
 
 #include <imgui.h>
 
@@ -31,6 +30,7 @@
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "rendering/rendering_context.hpp"
 #include "resources/asset_handle.hpp"
@@ -44,6 +44,7 @@ namespace mole {
 
 WorkspaceState::WorkspaceState(const EditorContext& context) : 
   asset_manager(context.resources_context->asset_manager),
+  logger(context.os_context->logger),
   scene_factory(context.node_system_context->scene_factory) {}
 
 WorkspaceState::~WorkspaceState() = default;
@@ -66,28 +67,22 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 
   MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get()));
 
-  auto r_python_path = file_system->resolve("exe://python/python.exe");
-  if (!r_python_path) return mole::fail("Failed to resolve python interpreter: " + r_python_path.error());
+  MOLE_TRY_ASSIGN(std::filesystem::path python_path, file_system->resolve("exe://python/python.exe"), "python interpreter");
+  MOLE_TRY_ASSIGN(std::filesystem::path sync_script, file_system->resolve("exe://tools/sync_assets.py"), "sync_assets.py");
 
-  auto r_sync_script = file_system->resolve("exe://tools/sync_assets.py");
-  if (!r_sync_script) return mole::fail("Failed to resolve sync_assets.py: " + r_sync_script.error());
-
-  auto r_spawn_sync = context.process_orchestrator->spawn(
-      {r_python_path.value().generic_string(), r_sync_script.value().generic_string(),
-       (project_location / "assets").generic_string(), (project_location / "cache").generic_string()});
-  if (!r_spawn_sync) return mole::fail("Failed to spawn sync_assets.py: " + r_spawn_sync.error());
+  MOLE_TRY(context.process_orchestrator->spawn({python_path.generic_string(), sync_script.generic_string(), (project_location / "assets").generic_string(), (project_location / "cache").generic_string()}), "spawn sync_assets.py");
 
   context.process_orchestrator->flush_and_wait(); // wait for asset sync before continuing
   MOLE_TRY(state->project_assets->rebuild_asset_tree());
 
   MOLE_TRY_ASSIGN(UUID scene_defs_uuid, state->project_assets->resolve("scene_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
-  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> scene_defs, state->asset_manager->acquire<TextAsset>(scene_defs_uuid));
+  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> scene_defs, state->asset_manager->acquire<TextAsset>(scene_defs_uuid), "scene definitions {}", "scene_definitions.json");
 
   MOLE_TRY_ASSIGN(UUID node_defs_uuid, state->project_assets->resolve("node_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
-  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> node_defs, state->asset_manager->acquire<TextAsset>(node_defs_uuid));
+  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> node_defs, state->asset_manager->acquire<TextAsset>(node_defs_uuid), "node definitions {}", "node_definitions.json");
 
-  MOLE_TRY(state->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()));
-  MOLE_TRY(state->scene_factory->load_node_definitions_from(node_defs->as_string_view()));
+  MOLE_TRY(state->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()), "scene definitions {}", "scene_definitions.json");
+  MOLE_TRY(state->scene_factory->load_node_definitions_from(node_defs->as_string_view()), "node definitions {}", "node_definitions.json");
 
   MOLE_TRY(state->load_scene("scene.scene.json")); // TODO get current scene from some project_manifest.json
 
@@ -120,8 +115,8 @@ void WorkspaceState::end_frame() {
 
 Result<void> WorkspaceState::load_scene(std::string_view path) {
   MOLE_TRY_ASSIGN(UUID scene_asset_uuid, project_assets->resolve(path, EAssetType::Scene));
-  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid));
-  MOLE_TRY_ASSIGN(scene, scene_factory->instantiate_scene(scene_asset));
+  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid), "scene {}", path);
+  MOLE_TRY_ASSIGN(scene, scene_factory->instantiate_scene(scene_asset), "scene {}", path);
 
   return mole::ok();
 }
@@ -132,7 +127,7 @@ Result<void> WorkspaceState::render() {
   for (auto& panel : panels) {
     auto r_render_panel = panel->render(dockspace_id);
     if (!r_render_panel) {
-      std::cerr << "failed to render panel: " << r_render_panel.error() << std::endl;
+      logger->error(r_render_panel.failure(), "Failed to render panel");
     }
   }
   

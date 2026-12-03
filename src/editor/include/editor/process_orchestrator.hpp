@@ -10,11 +10,14 @@
 
 namespace mole {
 
+class Logger;
 class Subprocess;
+struct EditorContext;
 
 class ProcessOrchestrator {
  public:
-  explicit ProcessOrchestrator() = default;
+  /** @brief Subprocess output lines are forwarded to the logger at Info level. */
+  explicit ProcessOrchestrator(const EditorContext& context);
   ~ProcessOrchestrator();
 
   /// Spawns a new background process and registers it for tracking
@@ -31,6 +34,8 @@ class ProcessOrchestrator {
     std::unique_ptr<Subprocess> process;
     std::function<void()> on_finish;
   };
+
+  Logger* logger;
 
   std::vector<ProcessJob> active_jobs;
   std::vector<ProcessJob> pending_jobs;

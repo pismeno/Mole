@@ -27,6 +27,7 @@ namespace mole {
 
 class AssetManager;
 class IWindow;
+class Logger;
 class MaterialPool;
 class VulkanMaterialHandler;
 class VulkanMemoryAllocator;
@@ -125,6 +126,7 @@ private:
 
   // mole systems
   AssetManager* asset_manager;
+  Logger* logger;
   MaterialPool* material_pool;
 
   std::unique_ptr<Counter> frames_rendered;

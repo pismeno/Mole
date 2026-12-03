@@ -17,6 +17,7 @@
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
@@ -91,7 +92,11 @@ TEST_CASE("AssetPool: SceneAsset and MaterialAsset parsing") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{.os_context = &os_ctx};
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -207,7 +212,11 @@ TEST_CASE("MaterialPool: add MaterialAsset and UUID lookup") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{.os_context = &os_ctx};
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -316,7 +325,11 @@ TEST_CASE("SceneFactory: instantiate_scene sets source_scene_asset") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{.os_context = &os_ctx};
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -426,7 +439,11 @@ TEST_CASE("DrawableManager: reflect writes and reads material") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{.os_context = &os_ctx};
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -503,7 +520,11 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{.os_context = &os_ctx};
 
   auto r_mgr = AssetManager::create(res_ctx);

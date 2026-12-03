@@ -2,7 +2,6 @@
 
 #include <memory>
 #include <utility>
-#include <iostream>
 
 #include "editor/asset_tree.hpp"
 #include "editor/editor_context.hpp"
@@ -12,6 +11,7 @@
 #include "editor/process_orchestrator.hpp"
 #include "osal/os_context.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/material_pool.hpp"
 #include "resources/resources_context.hpp"
@@ -23,6 +23,7 @@ ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project
   project(project),
   project_assets(project_assets),
   file_system(context.os_context->file_system),
+  logger(context.os_context->logger),
   process_orchestrator(context.process_orchestrator),
   asset_manager(context.resources_context->asset_manager),
   material_pool(context.resources_context->material_pool) {};
@@ -47,19 +48,19 @@ void ProjectAssetPipeline::update() {
 
   auto r_python_path = file_system->resolve("exe://python/python.exe");
   if (!r_python_path) {
-    std::cerr << "Failed to resolve python interpreter: " << r_python_path.error() << std::endl;
+    logger->error(r_python_path.failure(), "Failed to resolve python interpreter");
     return;
   }
 
   auto r_meta_script = file_system->resolve("exe://tools/gen_asset_meta_files.py");
   if (!r_meta_script) {
-    std::cerr << "Failed to resolve gen_asset_meta_files.py: " << r_meta_script.error() << std::endl;
+    logger->error(r_meta_script.failure(), "Failed to resolve gen_asset_meta_files.py");
     return;
   }
 
   auto r_cook_script = file_system->resolve("exe://tools/cook_assets.py");
   if (!r_cook_script) {
-    std::cerr << "Failed to resolve cook_assets.py: " << r_cook_script.error() << std::endl;
+    logger->error(r_cook_script.failure(), "Failed to resolve cook_assets.py");
     return;
   }
 
@@ -91,7 +92,7 @@ void ProjectAssetPipeline::update() {
     if (fw_event.type == EFileWatchEventType::Deleted) {
       auto r_remove = project_assets->remove(path_for_uuids);
       if (!r_remove) {
-        std::cerr << "Failed to remove asset " << path_for_uuids << ": " << r_remove.error() << std::endl;
+        logger->error(r_remove.failure(), "Failed to remove asset {}", path_for_uuids);
       }
       continue;
     }
@@ -104,7 +105,7 @@ void ProjectAssetPipeline::update() {
   }
 
   if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
-    std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+    logger->error(r_rebuild.failure(), "Failed to rebuild asset tree");
   }
 
   if (files_added) {
@@ -114,7 +115,7 @@ void ProjectAssetPipeline::update() {
           auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
             // Rebuild first so the tree picks up the .meta files gen_asset_meta_files.py just wrote
             if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
-              std::cerr << "Failed to rebuild asset tree: " << r_rebuild.error() << std::endl;
+              logger->error(r_rebuild.failure(), "Failed to rebuild asset tree");
             }
             const AssetTree& tree = project_assets->get_tree();
 
@@ -122,7 +123,7 @@ void ProjectAssetPipeline::update() {
             for (const std::string& rel_path : cooked_relative_paths) {
               uint32_t file = tree.find_file(rel_path);
               if (file == AssetTree::INVALID_INDEX || tree.files[file].state != EAssetFileState::META_READY) {
-                std::cerr << "Failed to get cooked assets for " << rel_path << ": no valid .meta file" << std::endl;
+                logger->error("Failed to get cooked assets for {}: no valid .meta file", rel_path);
                 continue;
               }
 
@@ -130,15 +131,15 @@ void ProjectAssetPipeline::update() {
                 const UUID& uuid = cooked.uuid;
                 auto r_reload = asset_manager->reload(uuid);
                 if (!r_reload) {
-                  std::cerr << "Failed to reload asset " << uuid.to_string() << ": " << r_reload.error() << std::endl;
+                  logger->error(r_reload.failure(), "Failed to reload asset {} ({})", rel_path, uuid.to_string());
                 } else {
-                  std::cout << "Reloaded asset " << uuid.to_string() << std::endl;
+                  logger->info("Reloaded asset {}", uuid.to_string());
                   if (material_pool->is_valid(uuid)) {
                     auto r_reload_mat = material_pool->reload_from_source(uuid);
                     if (r_reload_mat) {
-                      std::cout << "Reloaded material " << uuid.to_string() << std::endl;
+                      logger->info("Reloaded material {}", uuid.to_string());
                     } else {
-                      std::cerr << "Failed to reload material " << uuid.to_string() << ": " << r_reload_mat.error() << std::endl;
+                      logger->error(r_reload_mat.failure(), "Failed to reload material {} ({})", rel_path, uuid.to_string());
                     }
                   }
                 }
@@ -146,11 +147,11 @@ void ProjectAssetPipeline::update() {
             }
           });
           if (!r_cook_assets_process) {
-            std::cerr << "Failed to start cook_assets_process" << std::endl;
+            logger->error(r_cook_assets_process.failure(), "Failed to start cook_assets_process");
           }
         });
     if (!r_gen_meta_files_process) {
-      std::cerr << "Failed to start gen_meta_files_process" << std::endl;
+      logger->error(r_gen_meta_files_process.failure(), "Failed to start gen_meta_files_process");
     }
   }
 }

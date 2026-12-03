@@ -1,7 +1,6 @@
 #include "editor/editor.hpp"
 
 #include <chrono>
-#include <iostream>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -17,9 +16,11 @@
 #include "node_system/node_system_context.hpp"
 #include "node_system/render_gatherer.hpp"
 #include "node_system/scene_factory.hpp"
+#include "osal/console_sink.hpp"
 #include "osal/ifile_system.hpp"
 #include "osal/iinputs.hpp"
 #include "osal/iwindow.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "rendering/bindless_texture_registry.hpp"
 #include "rendering/irenderer.hpp"
@@ -76,8 +77,13 @@ void Editor::mount_paths() {
 
 Result<void> Editor::init_os_context() {
   MOLE_TRY_ASSIGN(file_system, IFileSystem::create());
+  logger = std::make_unique<Logger>();
+  logger->add_sink(std::make_unique<ConsoleSink>(true));
 
-  os_context = {.file_system = file_system.get()};
+  os_context = {
+    .file_system = file_system.get(),
+    .logger = logger.get()
+  };
 
   return mole::ok();
 }
@@ -140,16 +146,15 @@ Result<void> Editor::init_rendering_context() {
 }
 
 Result<void> Editor::init_editor_context() {
-  process_orchestrator = std::make_unique<ProcessOrchestrator>();
-
   context = {
       .node_system_context = &node_system_context,
       .rendering_context = &rendering_context,
       .os_context = &os_context,
-      .resources_context = &resources_context,
-
-      .process_orchestrator = process_orchestrator.get()
+      .resources_context = &resources_context
   };
+
+  process_orchestrator = std::make_unique<ProcessOrchestrator>(context);
+  context.process_orchestrator = process_orchestrator.get();
 
   ImGuiBridgeOptions bridge_options{
     .renderer_type = ERendererType::Vulkan,
@@ -163,7 +168,7 @@ Result<void> Editor::init_editor_context() {
 }
 
 Result<void> Editor::load_workspace() {
-  std::cout << "Loading workspace..." << std::endl;
+  logger->info("Loading workspace...");
 
   ProjectOptions project_options = {
     .name = "test_project", 

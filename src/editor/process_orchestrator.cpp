@@ -1,17 +1,22 @@
 #include "editor/process_orchestrator.hpp"
 
 #include <functional>
-#include <iostream>
 #include <iterator>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "editor/editor_context.hpp"
 #include "editor/subprocess.hpp"
+#include "osal/logger.hpp"
+#include "osal/os_context.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
+
+ProcessOrchestrator::ProcessOrchestrator(const EditorContext& context) :
+  logger(context.os_context->logger) {}
 
 ProcessOrchestrator::~ProcessOrchestrator() = default;
 
@@ -49,14 +54,14 @@ void ProcessOrchestrator::update() {
 
     std::vector<std::string> lines = job.process->poll_output();
     for (const std::string& line : lines) {
-      std::cout << line << "\n";
+      logger->info("{}", line);
     }
 
     if (!job.process->is_running()) {
       // Drain any final output lines produced upon process completion
       std::vector<std::string> final_lines = job.process->poll_output();
       for (const std::string& line : final_lines) {
-        std::cout << line << "\n";
+        logger->info("{}", line);
       }
 
       if (job.on_finish) {
@@ -100,14 +105,14 @@ void ProcessOrchestrator::flush_and_wait() {
     while (job.process->is_running()) {
       std::vector<std::string> lines = job.process->poll_output();
       for (const std::string& line : lines) {
-        std::cout << line << "\n";
+        logger->info("{}", line);
       }
       job.process->wait(); // or small sleep / wait
     }
     // Drain final output
     std::vector<std::string> final_lines = job.process->poll_output();
     for (const std::string& line : final_lines) {
-      std::cout << line << "\n";
+      logger->info("{}", line);
     }
   }
 

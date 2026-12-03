@@ -24,6 +24,7 @@ namespace mole {
 class AssetManager;
 class MaterialPool;
 class IFileSystem;
+class Logger;
 struct NodeSystemContext;
 
 using ManagerFactory = std::function<std::unique_ptr<INodeManager>()>;
@@ -258,6 +259,7 @@ private:
   AssetManager* asset_manager;
   MaterialPool* material_pool;
   IFileSystem* file_system;
+  Logger* logger;
   ManagerReflectorBinderFactory<EngineManagers>* manager_reflector_binder_factory;
 };
 

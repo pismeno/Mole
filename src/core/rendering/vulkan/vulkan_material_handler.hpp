@@ -21,6 +21,7 @@ namespace mole {
 
 class AssetManager;
 class BindlessTextureRegistry;
+class Logger;
 class MaterialPool;
 class PackedMaterialCache;
 class VulkanContext;
@@ -129,6 +130,7 @@ private:
   MaterialPool* material_pool;
   AssetManager* asset_manager;
   PackedMaterialCache* packed_material_cache;
+  Logger* logger;
 };
 
 } // namespace mole

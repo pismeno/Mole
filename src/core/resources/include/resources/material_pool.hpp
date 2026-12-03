@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -30,7 +31,7 @@ public:
   Result<void> with_material(MaterialID material_id, TFunction&& fn) const {
     const MaterialEntry* entry = entries.get(material_id);
     if (!entry) {
-      return mole::fail("MaterialID is invalid");
+      return mole::fail(std::format("MaterialID {} is invalid", material_id.index()));
     }
     std::forward<TFunction>(fn)(entry->material);
     return mole::ok();
@@ -155,15 +156,11 @@ public:
 
     Material mat;
     if (!vert_uuid.is_nil()) {
-      auto r_vert = asset_manager->acquire<VertexShaderAsset>(vert_uuid);
-      if (!r_vert) return mole::fail(r_vert.error());
-      mat.vertex_shader = std::move(r_vert).value();
+      MOLE_TRY_ASSIGN(mat.vertex_shader, asset_manager->acquire<VertexShaderAsset>(vert_uuid), "material {}: vertex shader {}", material_uuid.to_string(), vert_uuid.to_string());
     }
 
     if (!frag_uuid.is_nil()) {
-      auto r_frag = asset_manager->acquire<FragmentShaderAsset>(frag_uuid);
-      if (!r_frag) return mole::fail(r_frag.error());
-      mat.fragment_shader = std::move(r_frag).value();
+      MOLE_TRY_ASSIGN(mat.fragment_shader, asset_manager->acquire<FragmentShaderAsset>(frag_uuid), "material {}: fragment shader {}", material_uuid.to_string(), frag_uuid.to_string());
     }
 
     uint32_t prop_count = 0;
@@ -212,9 +209,7 @@ public:
           serialize(re, "value", tex_uuid);
           AssetHandle<ImageAsset> tex_handle;
           if (!tex_uuid.is_nil()) {
-            auto r_tex = asset_manager->acquire<ImageAsset>(tex_uuid);
-            if (!r_tex) return mole::fail(r_tex.error());
-            tex_handle = std::move(r_tex).value();
+            MOLE_TRY_ASSIGN(tex_handle, asset_manager->acquire<ImageAsset>(tex_uuid), "material {}: texture '{}' {}", material_uuid.to_string(), name, tex_uuid.to_string());
           }
           mat.properties.emplace(name, std::move(tex_handle));
           break;

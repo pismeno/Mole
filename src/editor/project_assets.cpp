@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iostream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,6 +14,7 @@
 #include "editor/asset_tree.hpp"
 #include "editor/editor_context.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
@@ -83,6 +83,7 @@ Result<std::vector<AssetRef>> parse_cooked_assets(const nlohmann::json& json) {
 
 ProjectAssets::ProjectAssets(const EditorContext& context) :
   file_system(context.os_context->file_system),
+  logger(context.os_context->logger),
   asset_manager(context.resources_context->asset_manager) {}
 
 
@@ -123,7 +124,7 @@ Result<AssetTree> ProjectAssets::build_tree() const {
     auto r_list = file_system->list_dir(to_asset_path(folder_path));
     if (!r_list) {
       if (i == AssetTree::ROOT) return mole::fail("Failed to list assets root: " + r_list.error());
-      std::cerr << "Warning: Failed to list asset folder '" << folder_path << "': " << r_list.error() << std::endl;
+      logger->warn(r_list.failure(), "Failed to list asset folder '{}'", folder_path);
       continue;
     }
 
@@ -244,21 +245,21 @@ Result<void> ProjectAssets::remove(std::string_view path) const {
 
         auto r_remove_cooked = file_system->remove("assets://" + cooked_asset.uuid.to_string() + ".asset");
         if (!r_remove_cooked) {
-          std::cout << "Warning: Failed to remove cooked asset '" << cooked_asset.uuid.to_string() << "': " << r_remove_cooked.error() << std::endl;
+          logger->warn(r_remove_cooked.failure(), "Failed to remove cooked asset '{}'", cooked_asset.uuid.to_string());
         }
       }
     }
 
     auto r_remove_meta = file_system->remove(asset_path + ".meta");
     if (!r_remove_meta) {
-      std::cout << "Warning: Failed to remove meta file: " << r_remove_meta.error() << std::endl;
+      logger->warn(r_remove_meta.failure(), "Failed to remove meta file '{}.meta'", asset_path);
     }
   }
 
   // Finally, remove the asset itself
   auto r_remove_asset = file_system->remove(asset_path);
   if (!r_remove_asset) {
-    std::cout << "Warning: Failed to remove asset: " << r_remove_asset.error() << std::endl;
+    logger->warn(r_remove_asset.failure(), "Failed to remove asset '{}'", asset_path);
   }
 
   return mole::ok();

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -14,11 +13,13 @@
 #include "node_system/inode_manager.hpp"
 #include "node_system/node.hpp"
 #include "node_system/node_types.hpp"
+#include "osal/logger.hpp"
 
 namespace mole {
 
-Scene::Scene(std::string scene_type_name) :
-  scene_type_name(std::move(scene_type_name)) {}
+Scene::Scene(Logger* logger, std::string scene_type_name) :
+  scene_type_name(std::move(scene_type_name)),
+  logger(logger) {}
 
 Scene::~Scene() = default;
 
@@ -163,17 +164,17 @@ void Scene::clear_nodes() {
 
 void Scene::reparent_node(NodeID node_id, NodeID new_parent_id) {
   if (node_id == new_parent_id) {
-    std::cerr << "Cannot parent a node to itself.\n";
+    logger->warn("Cannot parent a node to itself.");
     return;
   }
 
   if (!is_node_valid(node_id)) {
-    std::cerr << "Cannot reparent: Child node is invalid or already destroyed.\n";
+    logger->warn("Cannot reparent: Child node is invalid or already destroyed.");
     return;
   }
 
   if (!is_node_valid(new_parent_id)) {
-    std::cerr << "Cannot reparent: Target parent node is invalid or already destroyed.\n";
+    logger->warn("Cannot reparent: Target parent node is invalid or already destroyed.");
     return;
   }
 
@@ -209,7 +210,7 @@ void Scene::update() {
 void Scene::add_manager(std::unique_ptr<INodeManager> manager) {
   std::string manager_name = manager->get_name();
   if (managers_map.find(manager_name) != managers_map.end()) {
-    std::cerr << "A manager with the name '" << manager_name << "' is already registered";
+    logger->error("A manager with the name '{}' is already registered", manager_name);
     return;
   }
 
@@ -219,7 +220,7 @@ void Scene::add_manager(std::unique_ptr<INodeManager> manager) {
 
 void Scene::add_node_type(std::string_view node_type, std::span<const std::string> node_managers) {
   if (node_type_definitions.find(node_type) != node_type_definitions.end()) {
-    std::cerr << "A node type with the name '" << std::string(node_type) << "' is already registered";
+    logger->error("A node type with the name '{}' is already registered", node_type);
     return;
   }
 
@@ -228,8 +229,7 @@ void Scene::add_node_type(std::string_view node_type, std::span<const std::strin
   for (auto& manager_name : node_managers) {
     auto manager_it = managers_map.find(manager_name);
     if (manager_it == managers_map.end()) {
-      std::cerr << "Node type '" << std::string(node_type) << "' requires manager '" << std::string(manager_name)
-                << "' which is not registered";
+      logger->error("Node type '{}' requires manager '{}' which is not registered", node_type, manager_name);
       return;
     }
 
