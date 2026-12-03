@@ -190,4 +190,7 @@ TEST_CASE("Result: format_failure") {
 TEST_CASE("Result: short_function_name") {
   CHECK(short_function_name("mole::Result<void> __cdecl mole::Editor::init(void)") == "mole::Editor::init");
   CHECK(short_function_name("plain") == "plain");
+  CHECK(short_function_name("mole::Result<void> (anonymous namespace)::helper()") == "(anonymous namespace)::helper");
+  CHECK(short_function_name("auto __cdecl `anonymous namespace'::helper(int)") == "`anonymous namespace'::helper");
+  CHECK(short_function_name("std::pair<int, int> mole::Foo<int, float>::bar(std::pair<int, int>) const") == "mole::Foo<int, float>::bar");
 }

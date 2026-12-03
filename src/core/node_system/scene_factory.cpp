@@ -29,6 +29,7 @@ SceneFactory::SceneFactory(const NodeSystemContext& context)
       asset_manager(context.resources_context->asset_manager),
       material_pool(context.resources_context->material_pool),
       file_system(context.resources_context->os_context->file_system),
+      logger(context.resources_context->os_context->logger),
       manager_reflector_binder_factory(context.manager_reflector_binder_factory) {}
 
 SceneFactory::~SceneFactory() = default;
@@ -50,7 +51,7 @@ Result<std::unique_ptr<Scene>> SceneFactory::create_scene(const std::string& sce
     return mole::fail("Scene type '" + scene_type + "' is not registered.");
   }
 
-  auto scene = std::make_unique<Scene>(scene_type);
+  auto scene = std::make_unique<Scene>(logger, scene_type);
   SceneDefinition scene_definition = scene_def_it->second;
 
   for (auto& manager_name : scene_definition.managers) {

@@ -24,13 +24,15 @@
 
 namespace mole {
 
+class Logger;
 class SceneFactory;
 
 class Scene : public INodeResolver {
   friend class SceneFactory;
 
 public:
-  explicit Scene(std::string scene_type_name);
+  /** @brief Normally created by SceneFactory, which passes its logger. */
+  Scene(Logger* logger, std::string scene_type_name);
   ~Scene();
 
   [[nodiscard]] inline const std::string_view get_scene_type() const noexcept { return scene_type_name; }
@@ -101,6 +103,8 @@ private:
   std::unordered_map<std::string, NodeDefinition, StringHash, std::equal_to<>> node_type_definitions;
 
   AssetHandle<SceneAsset> source_scene_asset;
+
+  Logger* logger;
 };
 
 } // mole

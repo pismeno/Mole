@@ -15,6 +15,7 @@
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/material_pool.hpp"
@@ -25,7 +26,8 @@
 using namespace mole;
 
 TEST_CASE("Scene: destroyed node is invalid and its UUID is released") {
-  Scene scene("test_scene");
+  Logger logger;
+  Scene scene(&logger, "test_scene");
   UUID uuid = UUID::generate_v4();
   NodeID node = scene.create_node(NodeID::INVALID, "node", uuid);
   REQUIRE(scene.is_node_valid(node));
@@ -39,7 +41,8 @@ TEST_CASE("Scene: destroyed node is invalid and its UUID is released") {
 }
 
 TEST_CASE("Scene: destroying a parent destroys its children") {
-  Scene scene("test_scene");
+  Logger logger;
+  Scene scene(&logger, "test_scene");
   NodeID parent = scene.create_node(NodeID::INVALID, "node");
   NodeID child = scene.create_node(parent, "node");
   REQUIRE(scene.get_nodes_parent(child) == parent);
@@ -52,7 +55,8 @@ TEST_CASE("Scene: destroying a parent destroys its children") {
 }
 
 TEST_CASE("Scene: clear_nodes invalidates old IDs even after slot reuse") {
-  Scene scene("test_scene");
+  Logger logger;
+  Scene scene(&logger, "test_scene");
   UUID uuid = UUID::generate_v4();
   NodeID old_node = scene.create_node(NodeID::INVALID, "node", uuid);
   REQUIRE(scene.is_node_valid(old_node));
@@ -76,8 +80,10 @@ TEST_CASE("SceneFactory: save_scene skips destroyed nodes") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
+  Logger logger;
   OSContext os_ctx{
-    .file_system = fs.get()
+    .file_system = fs.get(),
+    .logger = &logger
   };
   ResourcesContext res_ctx{
     .os_context = &os_ctx
@@ -125,7 +131,8 @@ TEST_CASE("SceneFactory: save_scene skips destroyed nodes") {
 }
 
 TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
-  Scene scene("test_scene");
+  Logger logger;
+  Scene scene(&logger, "test_scene");
   scene.add_manager(std::make_unique<TransformManager>());
   const std::string managers[] = {TransformManager::TYPE_ID};
   scene.add_node_type("spatial", managers);
@@ -149,7 +156,8 @@ TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
 }
 
 TEST_CASE("TransformManager: applying edited JSON through the binder updates the global matrix") {
-  Scene scene("test_scene");
+  Logger logger;
+  Scene scene(&logger, "test_scene");
   scene.add_manager(std::make_unique<TransformManager>());
   const std::string managers[] = {TransformManager::TYPE_ID};
   scene.add_node_type("spatial", managers);

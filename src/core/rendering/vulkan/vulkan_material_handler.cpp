@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,6 +15,8 @@
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+#include "osal/logger.hpp"
+#include "osal/os_context.hpp"
 #include "rendering/bindless_texture_registry.hpp"
 #include "rendering/packed_material.hpp"
 #include "rendering/packed_material_cache.hpp"
@@ -31,7 +32,6 @@
 #include "resources/material_types.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/counter.hpp"
-#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
 
@@ -47,7 +47,8 @@ VulkanMaterialHandler::VulkanMaterialHandler(const VulkanContext& vk_context,
   bindless_texture_registry(context.bindless_texture_registry),
   material_pool(context.resources_context->material_pool),
   asset_manager(context.resources_context->asset_manager),
-  packed_material_cache(context.packed_material_cache) {}
+  packed_material_cache(context.packed_material_cache),
+  logger(context.resources_context->os_context->logger) {}
 
 Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(const VulkanContext& vk_context,
                                                                              VulkanMemoryAllocator& memory_allocator,
@@ -392,7 +393,7 @@ Result<void> VulkanMaterialHandler::make_texture_versions_current() {
       auto r_asset = asset_manager->acquire<ImageAsset>(gpu_texture.asset_uuid);
       if (!r_asset) {
         // Per-asset problem: keep the old texture on the GPU and retry next time.
-        std::cerr << "VulkanMaterialHandler: failed to reload texture " << gpu_texture.asset_uuid.to_string() << ":\n" << format_failure(r_asset.failure()) << std::endl;
+        logger->error(r_asset.failure(), "VulkanMaterialHandler: failed to reload texture {}", gpu_texture.asset_uuid.to_string());
         continue;
       }
 
@@ -490,14 +491,14 @@ Result<void> VulkanMaterialHandler::prepare_materials(std::vector<MaterialID> ma
   for (MaterialID mat_id : to_upload) {
     auto r_upload = upload_material(mat_id);
     if (!r_upload) {
-      std::cerr << "VulkanMaterialHandler: skipping material " << mat_id.id << ":\n" << format_failure(r_upload.failure()) << std::endl;
+      logger->error(r_upload.failure(), "VulkanMaterialHandler: skipping material {}", mat_id.id);
     }
   }
 
   for (MaterialID mat_id : to_update) {
     auto r_update = update_material(mat_id);
     if (!r_update) {
-      std::cerr << "VulkanMaterialHandler: failed to update material " << mat_id.id << ":\n" << format_failure(r_update.failure()) << std::endl;
+      logger->error(r_update.failure(), "VulkanMaterialHandler: failed to update material {}", mat_id.id);
     }
   }
 

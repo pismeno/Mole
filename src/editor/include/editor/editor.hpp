@@ -22,6 +22,7 @@ class IFileSystem;
 class IImGuiBridge;
 class IRenderer;
 class IWindow;
+class Logger;
 class MaterialPacker;
 class MaterialPool;
 class MaterialShaderLayoutReflector;
@@ -63,6 +64,7 @@ private:
   RenderingContext rendering_context;
 
   std::unique_ptr<IFileSystem> file_system;
+  std::unique_ptr<Logger> logger;
   std::unique_ptr<AssetManager> asset_manager;
   std::unique_ptr<MaterialPool> material_pool;
   std::unique_ptr<BindlessTextureRegistry> bindless_texture_registry;

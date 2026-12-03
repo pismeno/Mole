@@ -10,7 +10,6 @@
 #include <memory>
 #include <utility>
 #include <vector>
-#include <iostream>
 
 #include <imgui.h>
 
@@ -31,13 +30,13 @@
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "rendering/rendering_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
 #include "resources/resources_context.hpp"
-#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
 
@@ -45,6 +44,7 @@ namespace mole {
 
 WorkspaceState::WorkspaceState(const EditorContext& context) : 
   asset_manager(context.resources_context->asset_manager),
+  logger(context.os_context->logger),
   scene_factory(context.node_system_context->scene_factory) {}
 
 WorkspaceState::~WorkspaceState() = default;
@@ -127,7 +127,7 @@ Result<void> WorkspaceState::render() {
   for (auto& panel : panels) {
     auto r_render_panel = panel->render(dockspace_id);
     if (!r_render_panel) {
-      std::cerr << "failed to render panel:\n" << format_failure(r_render_panel.failure()) << std::endl;
+      logger->error(r_render_panel.failure(), "Failed to render panel");
     }
   }
   

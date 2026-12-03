@@ -17,6 +17,7 @@ namespace mole {
 struct EditorContext;
 class AssetManager;
 class IFileSystem;
+class Logger;
 
 
 class ProjectAssets {
@@ -42,6 +43,7 @@ private:
   Result<AssetTree> build_tree() const;
 
   IFileSystem* file_system;
+  Logger* logger;
   AssetManager* asset_manager;
   uint32_t asset_tree_version = 0;
   AssetTree tree;

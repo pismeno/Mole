@@ -14,7 +14,8 @@ class Failure;
 
 /**
  * @brief Strips the return type, calling convention and parameter list from a std::source_location function name,
- * e.g. "mole::Result<void> __cdecl mole::Editor::init(void)" -> "mole::Editor::init".
+ * e.g. "mole::Result<void> __cdecl mole::Editor::init(void)" -> "mole::Editor::init". Brackets that are part of the
+ * name, like "(anonymous namespace)", "`anonymous namespace'" or template arguments, are kept intact.
  */
 [[nodiscard]] std::string_view short_function_name(std::string_view function);
 

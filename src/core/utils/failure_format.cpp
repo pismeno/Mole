@@ -31,9 +31,29 @@ std::string_view trim_source_path(std::string_view file) {
 }
 
 std::string_view short_function_name(std::string_view function) {
-  std::string_view name = function.substr(0, function.find('('));
-  size_t last_space = name.rfind(' ');
-  return last_space == std::string_view::npos ? name : name.substr(last_space + 1);
+  // Cut the trailing parameter list: the '(' matching the last ')'.
+  std::string_view name = function;
+  size_t close = function.rfind(')');
+  if (close != std::string_view::npos) {
+    int depth = 0;
+    for (size_t i = close + 1; i-- > 0;) {
+      if (function[i] == ')') ++depth;
+      else if (function[i] == '(' && --depth == 0) {
+        name = function.substr(0, i);
+        break;
+      }
+    }
+  }
+
+  // Drop the return type and calling convention: everything up to the last space outside brackets.
+  int depth = 0;
+  for (size_t i = name.size(); i-- > 0;) {
+    char c = name[i];
+    if (c == ')' || c == '>' || c == '\'') ++depth;
+    else if (c == '(' || c == '<' || c == '`') --depth;
+    else if (c == ' ' && depth == 0) return name.substr(i + 1);
+  }
+  return name;
 }
 
 std::string format_failure(const Failure& failure) {

@@ -14,6 +14,7 @@ add_executable(MoleTests
         slot_map_test.cpp
         scene_test.cpp
         result_test.cpp
+        logger_test.cpp
 )
 
 target_link_libraries(MoleTests

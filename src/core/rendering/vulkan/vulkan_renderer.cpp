@@ -5,7 +5,6 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +17,8 @@
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+#include "osal/logger.hpp"
+#include "osal/os_context.hpp"
 #include "rendering/rendering_context.hpp"
 #include "rendering/vulkan/combined_shader_key.hpp"
 #include "rendering/vulkan/quad.hpp"
@@ -36,7 +37,6 @@
 #include "resources/material_pool.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/counter.hpp"
-#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -85,6 +85,7 @@ LayoutAccess get_src_access(vk::ImageLayout layout) {
 
 VulkanRenderer::VulkanRenderer(const RenderingContext& context) : 
   asset_manager(context.resources_context->asset_manager),
+  logger(context.resources_context->os_context->logger),
   material_pool(context.resources_context->material_pool) {}
 
 VulkanRenderer::~VulkanRenderer() {
@@ -104,15 +105,15 @@ Result<void> VulkanRenderer::init(RenderingContext& context) {
   frames_rendered = std::make_unique<Counter>();
 
   MOLE_TRY_ASSIGN(vk_context, VulkanContext::create());
-  std::cout << "Vulkan Context created successfully" << std::endl;
+  logger->trace("Vulkan Context created successfully");
 
   MOLE_TRY_ASSIGN(memory_allocator, VulkanMemoryAllocator::create(*vk_context));
-  std::cout << "VMA Allocator created successfully" << std::endl;
+  logger->trace("VMA Allocator created successfully");
 
   MOLE_TRY(create_command_pool());
 
   MOLE_TRY_ASSIGN(material_handler, VulkanMaterialHandler::create(*vk_context, *memory_allocator, *frames_rendered, context));
-  std::cout << "Material Handler created successfully" << std::endl;
+  logger->trace("Material Handler created successfully");
 
   MOLE_TRY(create_descriptor_set_layout());
 
@@ -120,7 +121,7 @@ Result<void> VulkanRenderer::init(RenderingContext& context) {
 
   MOLE_TRY(create_frame_data());
 
-  std::cout << "Vulkan Renderer initialized successfully" << std::endl;
+  logger->info("Vulkan Renderer initialized successfully");
   return mole::ok();
 }
 
@@ -456,12 +457,11 @@ void VulkanRenderer::record_draws(FrameData& frame, const ActivePass& pass) {
   if (quads.empty()) return;
 
   if (pass_cursor >= MAX_PASSES_PER_FRAME) {
-    std::cerr << "VulkanRenderer: more than " << MAX_PASSES_PER_FRAME << " passes with draws this frame, dropping pass"
-              << std::endl;
+    logger->warn("VulkanRenderer: more than {} passes with draws this frame, dropping pass", MAX_PASSES_PER_FRAME);
     return;
   }
   if (quad_cursor + quads.size() > MAX_QUADS) {
-    std::cerr << "VulkanRenderer: frame exceeds " << MAX_QUADS << " quads, dropping pass" << std::endl;
+    logger->warn("VulkanRenderer: frame exceeds {} quads, dropping pass", MAX_QUADS);
     return;
   }
 
@@ -482,13 +482,13 @@ void VulkanRenderer::record_draws(FrameData& frame, const ActivePass& pass) {
     auto r_vert = material_pool->get_vertex_shader(batch_mat_id);
     auto r_frag = material_pool->get_fragment_shader(batch_mat_id);
     if (!r_vert || !r_frag) {
-      std::cerr << "VulkanRenderer::end_pass failed to get shaders for batch" << std::endl;
+      logger->error("VulkanRenderer::end_pass failed to get shaders for batch");
       continue;
     }
 
     auto r_get_pipeline = pipeline_cache->get(r_vert.value(), r_frag.value(), pass.format);
     if (!r_get_pipeline) {
-      std::cerr << "VulkanRenderer::end_pass failed to get pipeline:\n" << format_failure(r_get_pipeline.failure()) << std::endl;
+      logger->error(r_get_pipeline.failure(), "VulkanRenderer::end_pass failed to get pipeline");
       continue;
     }
 
@@ -874,7 +874,7 @@ void VulkanRenderer::build_batches() {
     // Resolve Material
     auto r_get_mat_idx = material_handler->get_material_index(cmd.material_id);
     if (!r_get_mat_idx) {
-      std::cerr << "VulkanRenderer::build_batches failed to get material index for material " << cmd.material_id.id << ":\n" << format_failure(r_get_mat_idx.failure()) << std::endl;
+      logger->error(r_get_mat_idx.failure(), "VulkanRenderer::build_batches failed to get material index for material {}", cmd.material_id.id);
       continue;
     }
     uint32_t gpu_material_index = r_get_mat_idx.value();

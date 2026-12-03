@@ -20,6 +20,7 @@ class IEditorPanel;
 class Scene;
 class SceneSelection;
 class AssetManager;
+class Logger;
 class SceneFactory;
 class RenderGatherer;
 class IImGuiBridge;
@@ -56,6 +57,7 @@ private:
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
   AssetManager* asset_manager;
+  Logger* logger;
   SceneFactory* scene_factory;
 };
 

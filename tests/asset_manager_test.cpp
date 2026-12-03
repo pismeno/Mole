@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
@@ -26,7 +27,11 @@ TEST_CASE("AssetManager: acquire after unload uses pool without disk dependency"
 
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{ .file_system = fs.get() };
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{ .os_context = &os_ctx };
 
   auto r_mgr = AssetManager::create(res_ctx);
@@ -109,7 +114,11 @@ TEST_CASE("AssetManager: acquiring a missing asset yields a trace naming the ass
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{ .file_system = fs.get() };
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
   ResourcesContext res_ctx{ .os_context = &os_ctx };
 
   auto r_mgr = AssetManager::create(res_ctx);

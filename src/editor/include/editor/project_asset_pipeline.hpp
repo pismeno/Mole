@@ -12,6 +12,7 @@ class FileWatcher;
 class Project;
 class ProjectAssets;
 class IFileSystem;
+class Logger;
 class ProcessOrchestrator;
 class AssetManager;
 class MaterialPool;
@@ -33,7 +34,8 @@ private:
   ProjectAssets* project_assets;
 
   IFileSystem* file_system;
-  ProcessOrchestrator* process_orchestrator; 
+  Logger* logger;
+  ProcessOrchestrator* process_orchestrator;
   AssetManager* asset_manager;
   MaterialPool* material_pool;
 };
