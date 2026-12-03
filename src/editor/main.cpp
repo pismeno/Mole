@@ -6,6 +6,7 @@
 #include <glslang/Public/ShaderLang.h>
 
 #include "editor/editor.hpp"
+#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 
 int main() {
@@ -20,14 +21,14 @@ int main() {
   
   auto r_create_editor = Editor::create();
   if (!r_create_editor) {
-    std::cerr << r_create_editor.error() << std::endl;
+    std::cerr << format_failure(r_create_editor.failure()) << std::endl;
     return 1;
   }
   std::unique_ptr<Editor> editor = std::move(r_create_editor).value();
 
   auto r_run = editor->run();
   if (!r_run) {
-    std::cerr << r_run.error() << std::endl;
+    std::cerr << format_failure(r_run.failure()) << std::endl;
     return 1;
   }
 

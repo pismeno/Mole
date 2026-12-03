@@ -19,6 +19,7 @@
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
 #include "resources/resources_context.hpp"
+#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
 
@@ -123,7 +124,7 @@ Result<AssetTree> ProjectAssets::build_tree() const {
     auto r_list = file_system->list_dir(to_asset_path(folder_path));
     if (!r_list) {
       if (i == AssetTree::ROOT) return mole::fail("Failed to list assets root: " + r_list.error());
-      std::cerr << "Warning: Failed to list asset folder '" << folder_path << "': " << r_list.error() << std::endl;
+      std::cerr << "Warning: Failed to list asset folder '" << folder_path << "':\n" << format_failure(r_list.failure()) << std::endl;
       continue;
     }
 
@@ -244,21 +245,21 @@ Result<void> ProjectAssets::remove(std::string_view path) const {
 
         auto r_remove_cooked = file_system->remove("assets://" + cooked_asset.uuid.to_string() + ".asset");
         if (!r_remove_cooked) {
-          std::cout << "Warning: Failed to remove cooked asset '" << cooked_asset.uuid.to_string() << "': " << r_remove_cooked.error() << std::endl;
+          std::cout << "Warning: Failed to remove cooked asset '" << cooked_asset.uuid.to_string() << "':\n" << format_failure(r_remove_cooked.failure()) << std::endl;
         }
       }
     }
 
     auto r_remove_meta = file_system->remove(asset_path + ".meta");
     if (!r_remove_meta) {
-      std::cout << "Warning: Failed to remove meta file: " << r_remove_meta.error() << std::endl;
+      std::cout << "Warning: Failed to remove meta file:\n" << format_failure(r_remove_meta.failure()) << std::endl;
     }
   }
 
   // Finally, remove the asset itself
   auto r_remove_asset = file_system->remove(asset_path);
   if (!r_remove_asset) {
-    std::cout << "Warning: Failed to remove asset: " << r_remove_asset.error() << std::endl;
+    std::cout << "Warning: Failed to remove asset:\n" << format_failure(r_remove_asset.failure()) << std::endl;
   }
 
   return mole::ok();

@@ -13,6 +13,7 @@ add_executable(MoleTests
         scene_material_asset_test.cpp
         slot_map_test.cpp
         scene_test.cpp
+        result_test.cpp
 )
 
 target_link_libraries(MoleTests

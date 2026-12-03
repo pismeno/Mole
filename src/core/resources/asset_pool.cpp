@@ -1,6 +1,7 @@
 #include "resources/asset_pool.hpp"
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,23 +23,17 @@ namespace mole {
 Result<std::vector<uint8_t>> read_asset_payload(IFileSystem* file_system, UUID uuid) {
   std::string filepath = "assets://" + uuid.to_string() + ".asset";
 
-  auto r_file_size = file_system->get_file_size(filepath);
-  if (!r_file_size) {
-    return mole::fail(r_file_size.error());
-  }
+  MOLE_TRY_ASSIGN(uint64_t file_size, file_system->get_file_size(filepath));
 
   uint64_t header_size = sizeof(AssetHeader);
-  if (r_file_size.value() < header_size) {
+  if (file_size < header_size) {
     return mole::fail("File smaller than asset header: " + filepath);
   }
-  uint64_t payload_size = r_file_size.value() - header_size;
+  uint64_t payload_size = file_size - header_size;
 
-  auto r_read_bytes = file_system->read_chunk(filepath, header_size, payload_size);
-  if (!r_read_bytes) {
-    return mole::fail(r_read_bytes.error());
-  }
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> payload, file_system->read_chunk(filepath, header_size, payload_size));
 
-  return r_read_bytes;
+  return payload;
 }
 
 template <>
@@ -49,7 +44,7 @@ Result<ImageAsset> AssetPool<ImageAsset>::parse_asset(std::string_view filepath,
       stbi_load_from_memory(raw_bytes.data(), static_cast<int>(raw_bytes.size()), &w, &h, &c, STBI_rgb_alpha);
 
   if (!raw_pixels) {
-    return mole::fail("Failed to decode image data");
+    return mole::fail(std::format("failed to decode image data: {}", filepath));
   }
 
   ImageAsset asset;
@@ -85,7 +80,7 @@ Result<MaterialAsset> AssetPool<MaterialAsset>::parse_asset(std::string_view fil
   std::string_view json_str(reinterpret_cast<const char*>(raw_bytes.data()), raw_bytes.size());
   nlohmann::json json = nlohmann::json::parse(json_str, nullptr, false);
   if (json.is_discarded()) {
-    return mole::fail("Failed to parse Material JSON");
+    return mole::fail(std::format("failed to parse material JSON: {}", filepath));
   }
 
   JsonReadReflector reader(json);
@@ -97,15 +92,11 @@ Result<MaterialAsset> AssetPool<MaterialAsset>::parse_asset(std::string_view fil
   serialize(reader, "fragment_shader", frag_uuid);
 
   if (!vert_uuid.is_nil()) {
-    auto r_vert = asset_manager->acquire<VertexShaderAsset>(vert_uuid);
-    if (!r_vert) return mole::fail(r_vert.error());
-    mat_asset.vertex_shader = std::move(r_vert).value();
+    MOLE_TRY_ASSIGN(mat_asset.vertex_shader, asset_manager->acquire<VertexShaderAsset>(vert_uuid), "material {}: vertex shader {}", filepath, vert_uuid.to_string());
   }
 
   if (!frag_uuid.is_nil()) {
-    auto r_frag = asset_manager->acquire<FragmentShaderAsset>(frag_uuid);
-    if (!r_frag) return mole::fail(r_frag.error());
-    mat_asset.fragment_shader = std::move(r_frag).value();
+    MOLE_TRY_ASSIGN(mat_asset.fragment_shader, asset_manager->acquire<FragmentShaderAsset>(frag_uuid), "material {}: fragment shader {}", filepath, frag_uuid.to_string());
   }
 
   uint32_t prop_count = 0;
@@ -154,9 +145,7 @@ Result<MaterialAsset> AssetPool<MaterialAsset>::parse_asset(std::string_view fil
         serialize(reader, "value", tex_uuid);
         AssetHandle<ImageAsset> tex_handle;
         if (!tex_uuid.is_nil()) {
-          auto r_tex = asset_manager->acquire<ImageAsset>(tex_uuid);
-          if (!r_tex) return mole::fail(r_tex.error());
-          tex_handle = std::move(r_tex).value();
+          MOLE_TRY_ASSIGN(tex_handle, asset_manager->acquire<ImageAsset>(tex_uuid), "material {}: texture '{}' {}", filepath, name, tex_uuid.to_string());
         }
         mat_asset.properties.emplace(name, std::move(tex_handle));
         break;

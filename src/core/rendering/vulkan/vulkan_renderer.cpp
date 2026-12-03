@@ -36,6 +36,7 @@
 #include "resources/material_pool.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/counter.hpp"
+#include "utils/failure_format.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -487,7 +488,7 @@ void VulkanRenderer::record_draws(FrameData& frame, const ActivePass& pass) {
 
     auto r_get_pipeline = pipeline_cache->get(r_vert.value(), r_frag.value(), pass.format);
     if (!r_get_pipeline) {
-      std::cerr << "VulkanRenderer::end_pass failed to get pipeline: " << r_get_pipeline.error() << std::endl;
+      std::cerr << "VulkanRenderer::end_pass failed to get pipeline:\n" << format_failure(r_get_pipeline.failure()) << std::endl;
       continue;
     }
 
@@ -873,8 +874,7 @@ void VulkanRenderer::build_batches() {
     // Resolve Material
     auto r_get_mat_idx = material_handler->get_material_index(cmd.material_id);
     if (!r_get_mat_idx) {
-      std::cerr << "VulkanRenderer::build_batches failed to get material index for material " << cmd.material_id.id
-                << ": " << r_get_mat_idx.error() << std::endl;
+      std::cerr << "VulkanRenderer::build_batches failed to get material index for material " << cmd.material_id.id << ":\n" << format_failure(r_get_mat_idx.failure()) << std::endl;
       continue;
     }
     uint32_t gpu_material_index = r_get_mat_idx.value();

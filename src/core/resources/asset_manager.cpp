@@ -1,9 +1,12 @@
 #include "resources/asset_manager.hpp"
 
+#include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "osal/ifile_system.hpp"
 #include "osal/os_context.hpp"
@@ -15,8 +18,7 @@ namespace mole {
 Result<std::unique_ptr<AssetManager>> AssetManager::create(ResourcesContext& context) {
   auto manager = std::unique_ptr<AssetManager>(new AssetManager());
 
-  auto r_init = manager->init(context);
-  if (!r_init) return mole::fail(r_init.error());
+  MOLE_TRY(manager->init(context));
 
   return std::move(manager);
 }
@@ -48,13 +50,13 @@ Result<void> AssetManager::reload(UUID uuid) {
       return pool->reload(uuid);
     }
   }
-  return mole::fail("Asset is not loaded in any active pool");
+  return mole::fail(std::format("asset {} is not loaded in any active pool", uuid.to_string()));
 }
 
 Result<void> AssetManager::reload(UUID uuid, EAssetType type) {
   auto it = asset_pools.find(type);
   if (it == asset_pools.end()) {
-    return mole::fail("No pool found for asset type");
+    return mole::fail(std::format("asset {}: no pool found for asset type {}", uuid.to_string(), static_cast<int>(type)));
   }
   return it->second->reload(uuid);
 }
@@ -77,25 +79,21 @@ uint32_t AssetManager::get_version(UUID uuid, EAssetType type) {
 }
 
 Result<AssetHeader> AssetManager::read_asset_header(const std::string_view virtual_path) {
-  auto r_chunk = file_system->read_chunk(virtual_path, 0, sizeof(AssetHeader));
-  if (!r_chunk) {
-    return mole::fail("Failed to read header from virtual path: " + r_chunk.error());
-  }
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> bytes, file_system->read_chunk(virtual_path, 0, sizeof(AssetHeader)), "asset header");
 
-  const auto& bytes = r_chunk.value();
   if (bytes.size() < sizeof(AssetHeader)) {
-    return mole::fail("Failed to read header, file might be too small");
+    return mole::fail(std::format("failed to read asset header, file might be too small: {}", virtual_path));
   }
 
   AssetHeader header{};
   std::memcpy(&header, bytes.data(), sizeof(AssetHeader));
 
   if (std::string_view(header.magic, 4) != ASSET_MAGIC) {
-    return mole::fail("Invalid magic number");
+    return mole::fail(std::format("invalid asset magic number: {}", virtual_path));
   }
 
   if (header.version != ASSET_CURRENT_VERSION) {
-    return mole::fail("Unsupported asset version");
+    return mole::fail(std::format("unsupported asset version {}: {}", header.version, virtual_path));
   }
 
   return header;
