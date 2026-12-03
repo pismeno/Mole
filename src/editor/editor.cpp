@@ -6,6 +6,8 @@
 #include <utility>
 
 #include "editor/editor_context.hpp"
+#include "editor/editor_log.hpp"
+#include "editor/editor_log_sink.hpp"
 #include "editor/iim_gui_bridge.hpp"
 #include "editor/process_orchestrator.hpp"
 #include "editor/project.hpp"
@@ -152,6 +154,10 @@ Result<void> Editor::init_editor_context() {
       .os_context = &os_context,
       .resources_context = &resources_context
   };
+
+  editor_log = std::make_unique<EditorLog>(1000); // TODO remove magic number and move into some Settings
+  context.editor_log = editor_log.get();
+  logger->add_sink(std::make_unique<EditorLogSink>(context));
 
   process_orchestrator = std::make_unique<ProcessOrchestrator>(context);
   context.process_orchestrator = process_orchestrator.get();

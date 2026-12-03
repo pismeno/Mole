@@ -17,6 +17,7 @@ namespace mole {
 
 class AssetManager;
 class BindlessTextureRegistry;
+class EditorLog;
 class IEditorState;
 class IFileSystem;
 class IImGuiBridge;
@@ -64,6 +65,7 @@ private:
   RenderingContext rendering_context;
 
   std::unique_ptr<IFileSystem> file_system;
+  std::unique_ptr<EditorLog> editor_log; // declared before logger: its EditorLogSink must be destroyed first
   std::unique_ptr<Logger> logger;
   std::unique_ptr<AssetManager> asset_manager;
   std::unique_ptr<MaterialPool> material_pool;
