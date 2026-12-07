@@ -48,20 +48,80 @@ std::string format_line(const EditorLogLine& line) {
   return prefix + line.text;
 }
 
+void append_line(std::string& out, const EditorLogLine& line, std::optional<ELogLevel> filter) {
+  if (filter && line.level != *filter) return;
+  out += format_line(line);
+  out += '\n';
+}
+
+const char* level_string(ELogLevel level) {
+  switch (level) {
+    case ELogLevel::Trace: return "Trace";
+    case ELogLevel::Info:  return "Info";
+    case ELogLevel::Warn:  return "Warn";
+    case ELogLevel::Error: return "Error";
+  }
+}
+
+constexpr ELogLevel all_log_levels[] = {
+    ELogLevel::Trace, ELogLevel::Info, ELogLevel::Warn, ELogLevel::Error
+};
+
 } // namespace
 
 LogsPanel::LogsPanel(const EditorContext& context) : 
   editor_log(context.editor_log) {}
+
+Result<void> LogsPanel::render_filters(uint32_t dockspace_id) {
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted("Level");
+  ImGui::SameLine();
+
+  const char* preview = level_filter ? level_string(*level_filter) : "All";
+  if (ImGui::BeginCombo("##level", preview)) {
+    bool all_selected = !level_filter.has_value();
+    if (ImGui::Selectable("All", all_selected)) {
+      level_filter.reset();
+      log_text_dirty = true;
+    }
+    if (all_selected) ImGui::SetItemDefaultFocus();
+
+    for (ELogLevel level : all_log_levels) {
+      bool is_selected = level_filter == level;
+      if (ImGui::Selectable(level_string(level), is_selected)) {
+        level_filter = level;
+        log_text_dirty = true;
+      }
+      if (is_selected) ImGui::SetItemDefaultFocus();
+    }
+    ImGui::EndCombo();
+  }
+
+  return mole::ok();
+}
   
 Result<void> LogsPanel::render(uint32_t dockspace_id) {
+  ImGui::Begin("Logs");
+
+  MOLE_TRY(render_filters(dockspace_id));
+
   std::vector<EditorLogLine> new_lines = editor_log->drain();
   lines.insert(lines.end(), new_lines.begin(), new_lines.end());
 
-  ImGui::Begin("Logs");
-  for (const EditorLogLine& line : lines) {
-    std::string text = format_line(line);
-    ImGui::TextUnformatted(text.c_str(), text.c_str() + text.size());
+  if (log_text_dirty) {
+    log_text.clear();
+    for (const EditorLogLine& line : lines) append_line(log_text, line, level_filter);
+    log_text_dirty = false;
+  } else {
+    for (const EditorLogLine& line : new_lines) append_line(log_text, line, level_filter);
   }
+
+  ImGui::InputTextMultiline(
+    "##log_text", log_text.data(), log_text.size() + 1,
+    ImVec2(-FLT_MIN, -FLT_MIN),
+    ImGuiInputTextFlags_ReadOnly
+  );
+
   ImGui::End();
 
   return mole::ok();
