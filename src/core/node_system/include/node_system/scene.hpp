@@ -38,6 +38,8 @@ public:
   [[nodiscard]] inline const std::string_view get_scene_type() const noexcept { return scene_type_name; }
 
   [[nodiscard]] bool is_node_valid(const NodeID node_id) const noexcept;
+  /** @brief True if ancestor_id is a strict ancestor (parent, grandparent, ...) of node_id. */
+  [[nodiscard]] bool is_ancestor_of(NodeID ancestor_id, NodeID node_id) const noexcept;
   const NodeID get_nodes_parent(const NodeID node_id) const noexcept;
   std::vector<NodeID> get_nodes_children(const NodeID node_id) const noexcept;
 
@@ -56,7 +58,8 @@ public:
   [[nodiscard]] NodeID create_node(NodeID parent_id, std::string_view node_type);
   [[nodiscard]] NodeID create_node(NodeID parent_id, std::string_view node_type, UUID uuid);
   void destroy_node(NodeID node_id);
-  void reparent_node(NodeID node_id, NodeID new_parent_id);
+  /** @brief Moves the node (with its subtree) under new_parent_id, or to the root if new_parent_id is NodeID::INVALID. */
+  Result<void> reparent_node(NodeID node_id, NodeID new_parent_id);
 
   /**
    * @return The highest index part of NodeID of a node that exists.

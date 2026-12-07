@@ -35,6 +35,16 @@ INodeManager* Scene::get_manager_by_name(std::string_view type_id) const {
   return nodes.contains(node_id);
 }
 
+bool Scene::is_ancestor_of(NodeID ancestor_id, NodeID node_id) const noexcept {
+  const NodeRecord* record = nodes.get(node_id);
+  while (record) {
+    const NodeID parent_id = record->node.parent_id;
+    if (parent_id == ancestor_id) return parent_id.is_valid();
+    record = nodes.get(parent_id);
+  }
+  return false;
+}
+
 [[nodiscard]] const NodeID Scene::get_nodes_parent(NodeID node_id) const noexcept {
   const NodeRecord* record = nodes.get(node_id);
   return record ? record->node.parent_id : NodeID::INVALID;
@@ -122,7 +132,8 @@ NodeID Scene::get_node_by_uuid(const UUID uuid) const {
   }
 
   if (parent_id != NodeID::INVALID && parent_id != new_id) {
-    reparent_node(new_id, parent_id);
+    auto r_reparent = reparent_node(new_id, parent_id);
+    if (!r_reparent) logger->warn(r_reparent.failure(), "Node {} created at the root instead", uuid.to_string());
   }
 
   return new_id;
@@ -162,37 +173,31 @@ void Scene::clear_nodes() {
   uuid_to_node_id.clear();
 }
 
-void Scene::reparent_node(NodeID node_id, NodeID new_parent_id) {
-  if (node_id == new_parent_id) {
-    logger->warn("Cannot parent a node to itself.");
-    return;
-  }
+Result<void> Scene::reparent_node(NodeID node_id, NodeID new_parent_id) {
+  if (node_id == new_parent_id) return mole::fail("Cannot parent a node to itself");
+  if (!is_node_valid(node_id)) return mole::fail("Cannot reparent: child node is invalid or already destroyed");
 
-  if (!is_node_valid(node_id)) {
-    logger->warn("Cannot reparent: Child node is invalid or already destroyed.");
-    return;
-  }
-
-  if (!is_node_valid(new_parent_id)) {
-    logger->warn("Cannot reparent: Target parent node is invalid or already destroyed.");
-    return;
-  }
+  const bool to_root = new_parent_id == NodeID::INVALID;
+  if (!to_root && !is_node_valid(new_parent_id)) return mole::fail("Cannot reparent: target parent node is invalid or already destroyed");
+  if (!to_root && is_ancestor_of(node_id, new_parent_id)) return mole::fail("Cannot reparent a node under its own descendant");
 
   Node* child = &nodes.get(node_id)->node;
-  Node* new_parent = &nodes.get(new_parent_id)->node;
+  const NodeID old_parent_id = child->parent_id;
+  if (old_parent_id == new_parent_id) return mole::ok();
 
-  NodeID old_parent_id = child->parent_id;
   if (NodeRecord* old_parent = nodes.get(old_parent_id)) {
     auto& siblings = old_parent->node.children_ids;
     siblings.erase(std::remove(siblings.begin(), siblings.end(), node_id), siblings.end());
   }
 
   child->parent_id = new_parent_id;
-  new_parent->children_ids.push_back(node_id);
+  if (!to_root) nodes.get(new_parent_id)->node.children_ids.push_back(node_id);
 
   for (auto& manager : managers_flat_array) {
     manager->on_node_reparented(node_id, new_parent_id, old_parent_id);
   }
+
+  return mole::ok();
 }
 
 void Scene::end_frame() {
