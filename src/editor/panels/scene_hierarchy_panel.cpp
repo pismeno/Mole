@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
@@ -14,9 +15,9 @@
 
 namespace mole {
 
-SceneHierarchyPanel::SceneHierarchyPanel(Scene* scene, SceneSelection* selection) :
-  scene(scene),
-  selection(selection) {}
+SceneHierarchyPanel::SceneHierarchyPanel(const SceneContext& scene_context) :
+  scene(scene_context.scene),
+  selection(scene_context.selection) {}
 
 Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
   if (!scene->is_node_valid(selection->get_selected())) selection->clear();

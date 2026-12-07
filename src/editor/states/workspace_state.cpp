@@ -1,40 +1,29 @@
-#ifndef NOMINMAX
-#define NOMINMAX
-#include "editor/panels/asset_browser_panel.hpp"
-#include "editor/panels/logs_panel.hpp"
-#endif
-
 #include "editor/states/workspace_state.hpp"
 
-#include <cassert>
 #include <filesystem>
 #include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <imgui.h>
 
-#include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
-#include "editor/file_watcher.hpp"
-#include "editor/iim_gui_bridge.hpp"
+#include "editor/ieditor_panel.hpp"
+#include "editor/panels/asset_browser_panel.hpp"
+#include "editor/panels/logs_panel.hpp"
 #include "editor/process_orchestrator.hpp"
 #include "editor/project.hpp"
 #include "editor/project_asset_pipeline.hpp"
 #include "editor/project_assets.hpp"
-#include "editor/panels/game_viewport_panel.hpp"
-#include "editor/panels/scene_hierarchy_panel.hpp"
-#include "editor/panels/node_inspector_panel.hpp"
-#include "editor/panels/asset_browser_panel.hpp"
-#include "editor/panels/logs_panel.hpp"
-#include "editor/scene_selection.hpp"
+#include "editor/scene_session.hpp"
 #include "node_system/node_system_context.hpp"
-#include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"
-#include "rendering/rendering_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
@@ -44,10 +33,10 @@
 
 namespace mole {
 
-WorkspaceState::WorkspaceState(const EditorContext& context) : 
+WorkspaceState::WorkspaceState(const EditorContext& context) :
+  context(&context),
   asset_manager(context.resources_context->asset_manager),
-  logger(context.os_context->logger),
-  scene_factory(context.node_system_context->scene_factory) {}
+  logger(context.os_context->logger) {}
 
 WorkspaceState::~WorkspaceState() = default;
 
@@ -83,58 +72,78 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   MOLE_TRY_ASSIGN(UUID node_defs_uuid, state->project_assets->resolve("node_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
   MOLE_TRY_ASSIGN(AssetHandle<TextAsset> node_defs, state->asset_manager->acquire<TextAsset>(node_defs_uuid), "node definitions {}", "node_definitions.json");
 
-  MOLE_TRY(state->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()), "scene definitions {}", "scene_definitions.json");
-  MOLE_TRY(state->scene_factory->load_node_definitions_from(node_defs->as_string_view()), "node definitions {}", "node_definitions.json");
+  MOLE_TRY(context.node_system_context->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()), "scene definitions {}", "scene_definitions.json");
+  MOLE_TRY(context.node_system_context->scene_factory->load_node_definitions_from(node_defs->as_string_view()), "node definitions {}", "node_definitions.json");
 
-  MOLE_TRY(state->load_scene("scene.scene.json")); // TODO get current scene from some project_manifest.json
-
-  state->scene_selection = std::make_unique<SceneSelection>();
-  state->command_history = std::make_unique<CommandHistory>();
-  
-  MOLE_TRY(state->create_panels(context));
+  MOLE_TRY_ASSIGN(state->scene_session, state->create_scene_session("scene.scene.json")); // TODO get current scene from some project_manifest.json
+  MOLE_TRY(state->create_panels());
 
   return std::move(state);
 }
 
-Result<void> WorkspaceState::create_panels(const EditorContext& context) {
-  MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene.get()));
-  panels.push_back(std::move(game_viewport_panel));
-  panels.push_back(std::make_unique<SceneHierarchyPanel>(scene.get(), scene_selection.get()));
-  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene.get(), scene_selection.get(), command_history.get()));
+Result<void> WorkspaceState::create_panels() {
   panels.push_back(std::make_unique<AssetBrowserPanel>(project_assets.get()));
-  panels.push_back(std::make_unique<LogsPanel>(context));
+  panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();
+}
+
+Result<std::unique_ptr<SceneSession>> WorkspaceState::create_scene_session(std::string_view path) {
+  MOLE_TRY_ASSIGN(UUID scene_asset_uuid, project_assets->resolve(path, EAssetType::Scene));
+  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid), "scene {}", path);
+  MOLE_TRY_ASSIGN(std::unique_ptr<SceneSession> session, SceneSession::create(*context, std::move(scene_asset)), "scene {}", path);
+
+  return std::move(session);
+}
+
+void WorkspaceState::request_scene_load(std::string path) {
+  pending_scene_path = std::move(path);
+}
+
+void WorkspaceState::apply_pending_scene_load() {
+  if (!pending_scene_path) return;
+  std::string path = std::move(*pending_scene_path);
+  pending_scene_path.reset();
+
+  auto r_session = create_scene_session(path);
+  if (!r_session) {
+    logger->error(r_session.failure(), "Failed to load scene {}, keeping the current one", path);
+    return;
+  }
+  scene_session = std::move(r_session).value();
 }
 
 void WorkspaceState::update() {
+  apply_pending_scene_load();
   project_asset_pipeline->update();
-  if (scene) scene->update();
+  scene_session->update();
 }
 
 void WorkspaceState::end_frame() {
-  if (scene) scene->end_frame();
-}
-
-Result<void> WorkspaceState::load_scene(std::string_view path) {
-  MOLE_TRY_ASSIGN(UUID scene_asset_uuid, project_assets->resolve(path, EAssetType::Scene));
-  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid), "scene {}", path);
-  MOLE_TRY_ASSIGN(scene, scene_factory->instantiate_scene(scene_asset), "scene {}", path);
-
-  return mole::ok();
+  scene_session->end_frame();
 }
 
 Result<void> WorkspaceState::render() {
   auto dockspace_id = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-  
-  for (auto& panel : panels) {
+
+  // TODO temporary debug keys for testing scene switching, remove once there is a UI trigger
+  if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) request_scene_load("scene.scene.json");
+  if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) request_scene_load("scene2.scene.json");
+  if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) request_scene_load("missing.scene.json"); // failure path, keeps the current scene
+
+  render_panels(scene_session->get_panels(), dockspace_id);
+  render_panels(panels, dockspace_id);
+
+  return mole::ok();
+}
+
+void WorkspaceState::render_panels(std::span<const std::unique_ptr<IEditorPanel>> panels_to_render, uint32_t dockspace_id) {
+  for (const auto& panel : panels_to_render) {
     auto r_render_panel = panel->render(dockspace_id);
     if (!r_render_panel) {
       logger->error(r_render_panel.failure(), "Failed to render panel");
     }
   }
-  
-  return mole::ok();
 }
 
 } // mole

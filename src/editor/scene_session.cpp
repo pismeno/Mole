@@ -1,0 +1,66 @@
+#include "editor/scene_session.hpp"
+
+#include <memory>
+#include <span>
+#include <utility>
+
+#include "editor/command_history.hpp"
+#include "editor/editor_context.hpp"
+#include "editor/ieditor_panel.hpp"
+#include "editor/panels/game_viewport_panel.hpp"
+#include "editor/panels/node_inspector_panel.hpp"
+#include "editor/panels/scene_hierarchy_panel.hpp"
+#include "editor/scene_selection.hpp"
+#include "node_system/manager_reflector_binder.hpp"
+#include "node_system/manager_reflector_binder_factory.hpp"
+#include "node_system/node_system_context.hpp"
+#include "node_system/scene.hpp"
+#include "node_system/scene_factory.hpp"
+#include "utils/result.hpp"
+
+namespace mole {
+
+SceneSession::~SceneSession() = default;
+
+Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, AssetHandle<SceneAsset> scene_asset) {
+  std::unique_ptr<SceneSession> session(new SceneSession());
+  MOLE_TRY(session->init(context, std::move(scene_asset)));
+  return std::move(session);
+}
+
+Result<void> SceneSession::init(const EditorContext& context, AssetHandle<SceneAsset> scene_asset) {
+  const NodeSystemContext& node_system_context = *context.node_system_context;
+
+  MOLE_TRY_ASSIGN(scene, node_system_context.scene_factory->instantiate_scene(std::move(scene_asset)));
+  selection = std::make_unique<SceneSelection>();
+  read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
+  command_history = std::make_unique<CommandHistory>();
+
+  scene_context = SceneContext{
+    .scene = scene.get(),
+    .selection = selection.get(),
+    .command_history = command_history.get(),
+    .read_binder = read_binder.get()
+  };
+
+  MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
+  panels.push_back(std::move(game_viewport_panel));
+  panels.push_back(std::make_unique<SceneHierarchyPanel>(scene_context));
+  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene_context));
+
+  return mole::ok();
+}
+
+void SceneSession::update() {
+  scene->update();
+}
+
+void SceneSession::end_frame() {
+  scene->end_frame();
+}
+
+std::span<const std::unique_ptr<IEditorPanel>> SceneSession::get_panels() const {
+  return panels;
+}
+
+} // mole

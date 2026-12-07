@@ -33,6 +33,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_context.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_session.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/asset_type_name.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log.hpp
@@ -49,6 +51,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/project_asset_pipeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scene_session.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp

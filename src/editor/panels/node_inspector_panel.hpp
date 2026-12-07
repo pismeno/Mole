@@ -22,13 +22,14 @@ class INodeManager;
 class Scene;
 class SceneSelection;
 struct EditorContext;
+struct SceneContext;
 
 /**
  * @brief Shows an editable inspector for the managers of the selected node.
  */
 class NodeInspectorPanel : public IEditorPanel {
 public:
-  explicit NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection, CommandHistory* command_history);
+  explicit NodeInspectorPanel(const EditorContext& context, const SceneContext& scene_context);
   ~NodeInspectorPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
@@ -39,9 +40,9 @@ private:
   Scene* scene;
   SceneSelection* selection;
   CommandHistory* command_history;
+  const ManagerReflectorBinder<JsonReadReflector>* read_binder;
 
   std::unique_ptr<ManagerReflectorBinder<ImGuiReflector>> im_gui_binder;
-  std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;
 
   uint32_t seen_selection_revision = 0;
   /// Manager data of the selected node from the last frame no widget was active, keyed by manager TYPE_ID (undo "before").

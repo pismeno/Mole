@@ -2,29 +2,26 @@
 
 #include "editor/states/ieditor_state.hpp"
 
+#include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
-#include "rendering/renderer_types.hpp"
-#include "resources/view_data.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
 struct EditorContext;
-class CommandHistory;
 class Project;
 class ProjectAssets;
 class ProjectAssetPipeline;
 class IEditorPanel;
-class Scene;
-class SceneSelection;
 class AssetManager;
 class Logger;
-class SceneFactory;
-class RenderGatherer;
-class IImGuiBridge;
-class IRenderer;
+class SceneSession;
 
 class WorkspaceState : public IEditorState {
 public:
@@ -37,28 +34,30 @@ public:
   const Project& get_project() const;
   const ProjectAssets& get_project_assets() const;
 
+  /** @brief Queues a scene switch, applied at the start of the next update(). A failed load keeps the current scene. */
+  void request_scene_load(std::string path);
+
   static Result<std::unique_ptr<WorkspaceState>> create(std::unique_ptr<Project> project, const EditorContext& context);
 
 private:
   explicit WorkspaceState(const EditorContext& context);
 
-  Result<void> create_panels(const EditorContext& context);
-
-  Result<void> load_scene(std::string_view path);
-  Result<void> render_game_viewport();
+  Result<void> create_panels();
+  Result<std::unique_ptr<SceneSession>> create_scene_session(std::string_view path);
+  void apply_pending_scene_load();
+  void render_panels(std::span<const std::unique_ptr<IEditorPanel>> panels_to_render, uint32_t dockspace_id);
 
   std::unique_ptr<Project> project;
   std::unique_ptr<ProjectAssets> project_assets;
   std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
 
-  std::unique_ptr<Scene> scene;
-  std::unique_ptr<SceneSelection> scene_selection;
-  std::unique_ptr<CommandHistory> command_history;
+  std::unique_ptr<SceneSession> scene_session;
+  std::optional<std::string> pending_scene_path;
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
+  const EditorContext* context;
   AssetManager* asset_manager;
   Logger* logger;
-  SceneFactory* scene_factory;
 };
 
 } // mole

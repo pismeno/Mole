@@ -12,6 +12,7 @@
 #include "editor/commands/edit_node_manager_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/im_gui_reflector.hpp"
+#include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/inode_manager.hpp"
 #include "node_system/node_system_context.hpp"
@@ -23,12 +24,12 @@
 
 namespace mole {
 
-NodeInspectorPanel::NodeInspectorPanel(const EditorContext& context, Scene* scene, SceneSelection* selection, CommandHistory* command_history) :
-  scene(scene),
-  selection(selection),
-  command_history(command_history),
-  im_gui_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<ImGuiReflector>()),
-  read_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<JsonReadReflector>()) {}
+NodeInspectorPanel::NodeInspectorPanel(const EditorContext& context, const SceneContext& scene_context) :
+  scene(scene_context.scene),
+  selection(scene_context.selection),
+  command_history(scene_context.command_history),
+  read_binder(scene_context.read_binder),
+  im_gui_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<ImGuiReflector>()) {}
 
 NodeInspectorPanel::~NodeInspectorPanel() = default;
 
@@ -78,7 +79,7 @@ Result<void> NodeInspectorPanel::render_manager(INodeManager* manager, NodeID se
   bool committed = reflector.is_edit_committed() || (reflector.is_changed() && !reflector.is_editing_active());
   auto snapshot_it = clean_snapshots.find(type_id);
   if (committed && snapshot_it != clean_snapshots.end() && snapshot_it->second != after) {
-    MOLE_TRY(command_history->push(std::make_unique<EditNodeManagerCommand>(scene, read_binder.get(), node_uuid, type_id, snapshot_it->second, after)), "manager {}", type_id);
+    MOLE_TRY(command_history->push(std::make_unique<EditNodeManagerCommand>(scene, read_binder, node_uuid, type_id, snapshot_it->second, after)), "manager {}", type_id);
   }
 
   if (!reflector.is_editing_active()) {

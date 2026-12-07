@@ -11,13 +11,14 @@ namespace mole {
 
 class Scene;
 class SceneSelection;
+struct SceneContext;
 
 /**
  * @brief Shows the scene node tree and lets the user select a node.
  */
 class SceneHierarchyPanel : public IEditorPanel {
 public:
-  explicit SceneHierarchyPanel(Scene* scene, SceneSelection* selection);
+  explicit SceneHierarchyPanel(const SceneContext& scene_context);
 
   Result<void> render(uint32_t dockspace_id) override;
 

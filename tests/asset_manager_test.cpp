@@ -136,3 +136,62 @@ TEST_CASE("AssetManager: acquiring a missing asset yields a trace naming the ass
   std::filesystem::remove_all(temp_dir);
 }
 
+
+TEST_CASE("AssetManager: an asset loaded into a released slot is valid") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_asset_mgr_slot_reuse_test";
+  std::filesystem::create_directories(temp_dir);
+  fs->mount("assets", temp_dir);
+
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{ .os_context = &os_ctx };
+
+  auto r_mgr = AssetManager::create(res_ctx);
+  REQUIRE(r_mgr.is_ok());
+  auto mgr = std::move(r_mgr).value();
+
+  auto write_text_asset = [&](UUID uuid, const std::string& payload) {
+    AssetHeader header{
+      .magic = {'M', 'O', 'L', 'E'},
+      .version = ASSET_CURRENT_VERSION,
+      .asset_type = EAssetType::Text,
+      .payload_size = static_cast<uint32_t>(payload.size())
+    };
+    std::ofstream ofs(temp_dir / (uuid.to_string() + ".asset"), std::ios::binary);
+    ofs.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    ofs.write(payload.data(), payload.size());
+  };
+
+  UUID first_uuid = UUID::generate_v4();
+  UUID second_uuid = UUID::generate_v4();
+  write_text_asset(first_uuid, "first");
+  write_text_asset(second_uuid, "second");
+
+  {
+    auto r_first = mgr->acquire<TextAsset>(first_uuid);
+    REQUIRE(r_first.is_ok());
+    AssetHandle<TextAsset> first = std::move(r_first).value();
+    CHECK(first.is_valid());
+  } // last handle released, the slot goes back to the free list
+
+  auto r_second = mgr->acquire<TextAsset>(second_uuid);
+  REQUIRE(r_second.is_ok());
+  AssetHandle<TextAsset> second = std::move(r_second).value();
+  CHECK(second.is_valid());
+  CHECK(second->as_string_view() == "second");
+
+  auto r_first_again = mgr->acquire<TextAsset>(first_uuid);
+  REQUIRE(r_first_again.is_ok());
+  AssetHandle<TextAsset> first_again = std::move(r_first_again).value();
+  CHECK(first_again.is_valid());
+  CHECK(first_again->as_string_view() == "first");
+
+  std::filesystem::remove_all(temp_dir);
+}

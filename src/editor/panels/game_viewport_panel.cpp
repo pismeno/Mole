@@ -8,6 +8,7 @@
 
 #include "editor/editor_context.hpp"
 #include "editor/iim_gui_bridge.hpp"
+#include "editor/scene_context.hpp"
 #include "node_system/managers/camera_manager.hpp"
 #include "node_system/managers/transform_manager.hpp"
 #include "node_system/node_system_context.hpp"
@@ -19,14 +20,14 @@
 
 namespace mole {
 
-GameViewportPanel::GameViewportPanel(const EditorContext& context, Scene* scene) : 
+GameViewportPanel::GameViewportPanel(const EditorContext& context, const SceneContext& scene_context) :
   renderer(context.rendering_context->renderer),
-  render_gatherer(context.node_system_context->render_gatherer), 
+  render_gatherer(context.node_system_context->render_gatherer),
   im_gui_bridge(context.im_gui_bridge),
-  scene(scene) {}
+  scene(scene_context.scene) {}
 
-Result<std::unique_ptr<GameViewportPanel>> GameViewportPanel::create(const EditorContext& context, Scene* scene) {
-  std::unique_ptr<GameViewportPanel> panel(new GameViewportPanel(context, scene));
+Result<std::unique_ptr<GameViewportPanel>> GameViewportPanel::create(const EditorContext& context, const SceneContext& scene_context) {
+  std::unique_ptr<GameViewportPanel> panel(new GameViewportPanel(context, scene_context));
   MOLE_TRY_ASSIGN(panel->viewport_target, panel->renderer->create_render_target(RenderTargetOptions{
     .width = 1,
     .height = 1
@@ -68,7 +69,7 @@ Result<void> GameViewportPanel::render_game_viewport() {
 
   MOLE_TRY_ASSIGN(bool pass_open, renderer->begin_pass(viewport_target, pass_options));
   if (pass_open) {
-    if (scene) renderer->submit(render_gatherer->gather_render_commands(*scene));
+    renderer->submit(render_gatherer->gather_render_commands(*scene));
     MOLE_TRY(renderer->end_pass());
     viewport_rendered = true;
   }
@@ -84,8 +85,6 @@ Result<void> GameViewportPanel::render_game_viewport() {
 ViewData GameViewportPanel::calculate_view_data(float width, float height) {
   ViewData view_data{};
 
-  if (!scene) return view_data;
-  
   auto* camera_manager = scene->get_manager<CameraManager>();
   auto* transform_manager = scene->get_manager<TransformManager>();
 
