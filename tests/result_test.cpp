@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <memory>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -60,6 +61,27 @@ Result<void> propagate_copy(Result<int> copy) {
   return mole::ok();
 }
 
+Result<void> outer() {
+  MOLE_TRY(try_with_message(), "outer {}", 1);
+  return mole::ok();
+}
+
+struct Base {
+  virtual ~Base() = default;
+};
+
+struct Derived : Base {};
+
+Result<std::unique_ptr<Derived>> make_derived(bool should_fail) {
+  if (should_fail) return mole::fail("no derived");
+  return std::make_unique<Derived>();
+}
+
+Result<std::unique_ptr<Base>> make_base(bool should_fail) {
+  MOLE_TRY_ASSIGN(std::unique_ptr<Base> b, make_derived(should_fail));
+  return b;
+}
+
 Result<void> fail_void() { return mole::fail("void boom"); }
 
 Result<void> try_void() {
@@ -119,6 +141,29 @@ TEST_CASE("Result: MOLE_TRY_ASSIGN") {
     Result<int> r = try_assign_existing();
     REQUIRE(r.is_ok());
     CHECK(r.value() == 8);
+  }
+}
+
+TEST_CASE("Result: two MOLE_TRY hops give origin + 2 frames") {
+  Result<void> r = outer();
+  REQUIRE(!r.is_ok());
+  CHECK(r.error() == "boom");
+  REQUIRE(r.failure().trace().size() == 3);
+  CHECK(r.failure().trace()[1].context == "asset 42");
+  CHECK(r.failure().trace()[2].context == "outer 1");
+}
+
+TEST_CASE("Result: MOLE_TRY_ASSIGN converts derived unique_ptr to base") {
+  SUBCASE("success") {
+    Result<std::unique_ptr<Base>> r = make_base(false);
+    REQUIRE(r.is_ok());
+    CHECK(r.value() != nullptr);
+  }
+
+  SUBCASE("failure") {
+    Result<std::unique_ptr<Base>> r = make_base(true);
+    REQUIRE(!r.is_ok());
+    CHECK(r.failure().trace().size() == 2);
   }
 }
 

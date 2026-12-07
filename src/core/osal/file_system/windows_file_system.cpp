@@ -117,36 +117,30 @@ void WindowsFileSystem::mount(std::string_view prefix, const std::filesystem::pa
 }
 
 Result<void> WindowsFileSystem::mount_from_virtual(std::string_view prefix, std::string_view virtual_path) {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path for mounting: " + std::string(virtual_path));
-  }
-  mount_points[std::string(prefix)] = std::filesystem::absolute(resolved.value());
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "mounting '{}' from {}", prefix, virtual_path);
+  mount_points[std::string(prefix)] = std::filesystem::absolute(resolved);
   return ok();
 }
 
 Result<std::vector<uint8_t>> WindowsFileSystem::read_bytes(std::string_view path) {
-  auto resolved = resolve(path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(path), "{}", path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
 
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for reading: " + resolved.value().string());
+    return fail("Failed to open file for reading: " + resolved.string());
   }
 
   LARGE_INTEGER file_size;
   if (!GetFileSizeEx(file.get(), &file_size)) {
-    return fail("Failed to get file size: " + resolved.value().string());
+    return fail("Failed to get file size: " + resolved.string());
   }
 
   if (file_size.QuadPart > UINT32_MAX) {
-    return fail("File too large for single-pass read: " + resolved.value().string());
+    return fail("File too large for single-pass read: " + resolved.string());
   }
 
   std::vector<uint8_t> buffer;
@@ -154,72 +148,66 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_bytes(std::string_view path
 
   DWORD bytes_read = 0;
   if (!ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &bytes_read, nullptr)) {
-    return fail("Failed to read file contents: " + resolved.value().string());
+    return fail("Failed to read file contents: " + resolved.string());
   }
 
   if (bytes_read != buffer.size()) {
-    return fail("Read fewer bytes than expected from: " + resolved.value().string());
+    return fail("Read fewer bytes than expected from: " + resolved.string());
   }
 
   return buffer;
 }
 
 Result<void> WindowsFileSystem::write_bytes(std::string_view path, const std::vector<uint8_t>& data) {
-  auto resolved = resolve(path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(path), "{}", path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
 
   scoped_win32_handle file(
       CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for writing: " + resolved.value().string());
+    return fail("Failed to open file for writing: " + resolved.string());
   }
 
   if (data.size() > UINT32_MAX) {
-    return fail("Data too large for single-pass write: " + resolved.value().string());
+    return fail("Data too large for single-pass write: " + resolved.string());
   }
 
   DWORD bytes_written = 0;
   if (!WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &bytes_written, nullptr)) {
-    return fail("Failed to write to file: " + resolved.value().string());
+    return fail("Failed to write to file: " + resolved.string());
   }
 
   if (bytes_written != data.size()) {
-    return fail("Wrote fewer bytes than expected to: " + resolved.value().string());
+    return fail("Wrote fewer bytes than expected to: " + resolved.string());
   }
 
   return ok();
 }
 
 Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path, uint64_t offset, uint64_t size) {
-  auto resolved = resolve(path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(path), "{}", path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
 
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for chunk reading: " + resolved.value().string());
+    return fail("Failed to open file for chunk reading: " + resolved.string());
   }
 
   // Windows ReadFile takes a DWORD (32-bit unsigned int) for the number of bytes to read
   if (size > UINT32_MAX) {
-    return fail("Chunk size too large for single-pass read: " + resolved.value().string());
+    return fail("Chunk size too large for single-pass read: " + resolved.string());
   }
 
   // Seek to the specified offset
   LARGE_INTEGER li_offset;
   li_offset.QuadPart = static_cast<LONGLONG>(offset);
   if (!SetFilePointerEx(file.get(), li_offset, nullptr, FILE_BEGIN)) {
-    return fail("Failed to seek to offset in file: " + resolved.value().string());
+    return fail("Failed to seek to offset in file: " + resolved.string());
   }
 
   std::vector<uint8_t> buffer;
@@ -232,7 +220,7 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
 
   DWORD bytes_read = 0;
   if (!ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &bytes_read, nullptr)) {
-    return fail("Failed to read chunk from file: " + resolved.value().string());
+    return fail("Failed to read chunk from file: " + resolved.string());
   }
 
   // If we read past the end of the file, shrink the buffer to the actual bytes read
@@ -244,28 +232,25 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
 }
 
 Result<void> WindowsFileSystem::remove(std::string_view virtual_path) {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
   DWORD attributes = GetFileAttributesW(wpath.c_str());
 
   if (attributes == INVALID_FILE_ATTRIBUTES) {
-    return fail("Failed to remove, path does not exist: " + resolved.value().string());
+    return fail("Failed to remove, path does not exist: " + resolved.string());
   }
 
   if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
     if (!RemoveDirectoryW(wpath.c_str())) {
-      return fail("Failed to remove directory: " + resolved.value().string());
+      return fail("Failed to remove directory: " + resolved.string());
     }
   } else {
     if (attributes & FILE_ATTRIBUTE_READONLY) {
       SetFileAttributesW(wpath.c_str(), attributes & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
     }
     if (!DeleteFileW(wpath.c_str())) {
-      return fail("Failed to delete file: " + resolved.value().string());
+      return fail("Failed to delete file: " + resolved.string());
     }
   }
 
@@ -273,42 +258,33 @@ Result<void> WindowsFileSystem::remove(std::string_view virtual_path) {
 }
 
 Result<void> WindowsFileSystem::make_file(std::string_view virtual_path) {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
 
   scoped_win32_handle file(
       CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to create file: " + resolved.value().string());
+    return fail("Failed to create file: " + resolved.string());
   }
 
   return ok();
 }
 
 Result<bool> WindowsFileSystem::exists(std::string_view virtual_path) const {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
   DWORD attributes = GetFileAttributesW(wpath.c_str());
 
   return (attributes != INVALID_FILE_ATTRIBUTES);
 }
 
 Result<bool> WindowsFileSystem::is_file(std::string_view virtual_path) const {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
   DWORD attributes = GetFileAttributesW(wpath.c_str());
 
   if (attributes == INVALID_FILE_ATTRIBUTES) {
@@ -319,12 +295,9 @@ Result<bool> WindowsFileSystem::is_file(std::string_view virtual_path) const {
 }
 
 Result<bool> WindowsFileSystem::is_dir(std::string_view virtual_path) const {
-  auto resolved = resolve(virtual_path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
   DWORD attributes = GetFileAttributesW(wpath.c_str());
 
   if (attributes == INVALID_FILE_ATTRIBUTES) {
@@ -335,11 +308,7 @@ Result<bool> WindowsFileSystem::is_dir(std::string_view virtual_path) const {
 }
 
 Result<std::vector<DirEntry>> WindowsFileSystem::list_dir(std::string_view virtual_path) const {
-  auto r_resolve = resolve(virtual_path);
-  if (!r_resolve) {
-    return fail("Failed to resolve virtual path: " + std::string(virtual_path));
-  }
-  std::filesystem::path resolved = std::move(r_resolve).value();
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
 
   std::wstring wpath = utf8_to_utf16(resolved.string());
   DWORD attributes = GetFileAttributesW(wpath.c_str());
@@ -387,16 +356,13 @@ Result<std::vector<DirEntry>> WindowsFileSystem::list_dir(std::string_view virtu
 }
 
 Result<uint64_t> WindowsFileSystem::get_file_size(std::string_view path) const {
-  auto resolved = resolve(path);
-  if (!resolved) {
-    return fail("Failed to resolve virtual path: " + std::string(path));
-  }
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(path), "{}", path);
 
-  std::wstring wpath = utf8_to_utf16(resolved.value().string());
+  std::wstring wpath = utf8_to_utf16(resolved.string());
   WIN32_FILE_ATTRIBUTE_DATA file_info;
 
   if (!GetFileAttributesExW(wpath.c_str(), GetFileExInfoStandard, &file_info)) {
-    return fail("Failed to get file attributes: " + resolved.value().string());
+    return fail("Failed to get file attributes: " + resolved.string());
   }
 
   LARGE_INTEGER size;
@@ -406,4 +372,4 @@ Result<uint64_t> WindowsFileSystem::get_file_size(std::string_view path) const {
   return static_cast<uint64_t>(size.QuadPart);
 }
 
-} // namespace mole
+} // mole

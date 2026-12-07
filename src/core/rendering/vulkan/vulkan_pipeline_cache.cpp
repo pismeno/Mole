@@ -57,15 +57,14 @@ Result<VulkanPipeline*> VulkanPipelineCache::get(const AssetHandle<VertexShaderA
     .frag_shader = frag,
   };
 
-  auto r_pipeline = VulkanPipeline::create(create_options);
-  if (!r_pipeline) return mole::fail(r_pipeline.error());
+  MOLE_TRY_ASSIGN(std::unique_ptr<VulkanPipeline> pipeline, VulkanPipeline::create(create_options));
 
   // If replacing an existing pipeline, ensure GPU has finished executing any in-flight command buffers referencing the old pipeline before it is destroyed.
   if (it_pipelines != pipelines.end()) {
     vk_context.get_logical_device().waitIdle();
   }
 
-  pipelines[key] = std::move(r_pipeline).value();
+  pipelines[key] = std::move(pipeline);
   pipeline_shaders_versions[key] = current_version;
 
   return pipelines[key].get();

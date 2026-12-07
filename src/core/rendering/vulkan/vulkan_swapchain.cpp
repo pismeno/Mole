@@ -12,6 +12,7 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "rendering/vulkan/vulkan_context.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -75,15 +76,15 @@ Result<void> VulkanSwapchain::create_swap_chain(const VulkanContext& vk_context,
   const vk::raii::PhysicalDevice& physical_device = vk_context.get_physical_device();
 
   auto caps_res = physical_device.getSurfaceCapabilitiesKHR(*surface);
-  if (caps_res.result != vk::Result::eSuccess) return mole::fail("Failed to get surface capabilities");
+  if (caps_res.result != vk::Result::eSuccess) return vk_fail(caps_res.result, "Failed to get surface capabilities");
   vk::SurfaceCapabilitiesKHR surface_capabilities = caps_res.value;
 
   auto formats_res = physical_device.getSurfaceFormatsKHR(*surface);
-  if (formats_res.result != vk::Result::eSuccess) return mole::fail("Failed to get surface formats");
+  if (formats_res.result != vk::Result::eSuccess) return vk_fail(formats_res.result, "Failed to get surface formats");
   std::vector<vk::SurfaceFormatKHR> available_formats = formats_res.value;
 
   auto modes_res = physical_device.getSurfacePresentModesKHR(*surface);
-  if (modes_res.result != vk::Result::eSuccess) return mole::fail("Failed to get present modes");
+  if (modes_res.result != vk::Result::eSuccess) return vk_fail(modes_res.result, "Failed to get present modes");
   std::vector<vk::PresentModeKHR> availablePresentModes = modes_res.value;
 
   swap_chain_extent = extent;
@@ -112,13 +113,13 @@ Result<void> VulkanSwapchain::create_swap_chain(const VulkanContext& vk_context,
   vk::Device raw_dev = *logical_device;
   auto swap_res = raw_dev.createSwapchainKHR(swap_chain_create_info);
   if (swap_res.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create swapchain");
+    return vk_fail(swap_res.result, "Failed to create swapchain");
   }
   swap_chain = vk::raii::SwapchainKHR(logical_device, swap_res.value);
 
   auto images_res = swap_chain.getImages();
   if (images_res.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to retrieve swapchain images");
+    return vk_fail(images_res.result, "Failed to retrieve swapchain images");
   }
   swap_chain_images = images_res.value;
 
@@ -143,7 +144,7 @@ Result<void> VulkanSwapchain::create_image_views(const VulkanContext& vk_context
 
     auto view_res = raw_device.createImageView(image_view_create_info);
     if (view_res.result != vk::Result::eSuccess) {
-      return mole::fail("Failed to create swapchain image view");
+      return vk_fail(view_res.result, "Failed to create swapchain image view");
     }
 
     swap_chain_image_views.emplace_back(logical_device, view_res.value);
@@ -154,8 +155,9 @@ Result<void> VulkanSwapchain::create_image_views(const VulkanContext& vk_context
 
 Result<void> VulkanSwapchain::recreate(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface,
                                       vk::Extent2D extent) {
-  if (vk_context.get_logical_device().waitIdle() != vk::Result::eSuccess) {
-    return mole::fail("Failed to wait for device idle before swapchain recreation");
+  vk::Result vkr_wait_idle = vk_context.get_logical_device().waitIdle();
+  if (vkr_wait_idle != vk::Result::eSuccess) {
+    return vk_fail(vkr_wait_idle, "Failed to wait for device idle before swapchain recreation");
   }
 
   swap_chain_image_views.clear();

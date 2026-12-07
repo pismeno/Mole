@@ -43,11 +43,12 @@ Result<void> NodeInspectorPanel::render(uint32_t dockspace_id) {
   if (ImGui::Begin("Node Inspector") && scene->is_node_valid(selected)) {
     for (INodeManager* manager : scene->get_node_managers(selected)) {
       auto r_manager = render_manager(manager, selected);
-      if (!r_manager) result = std::move(r_manager);
+      if (!r_manager && result.is_ok()) result = std::move(r_manager);
     }
   }
   ImGui::End();
-  return result;
+  MOLE_TRY(std::move(result));
+  return mole::ok();
 }
 
 Result<void> NodeInspectorPanel::render_manager(INodeManager* manager, NodeID selected) {
@@ -67,17 +68,17 @@ Result<void> NodeInspectorPanel::render_manager(INodeManager* manager, NodeID se
   entry->reflect(manager, selected, reflector, *scene);
   ImGui::PopID();
 
-  MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(selected));
+  MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(selected), "manager {}", type_id);
 
   if (reflector.is_changed()) {
-    MOLE_TRY(EditNodeManagerCommand::apply(*scene, *read_binder, node_uuid, type_id, after)); // live preview
+    MOLE_TRY(EditNodeManagerCommand::apply(*scene, *read_binder, node_uuid, type_id, after), "manager {}", type_id); // live preview
   }
 
   // Checkboxes and similar change and finish in a single frame, without ever reporting an active drag
   bool committed = reflector.is_edit_committed() || (reflector.is_changed() && !reflector.is_editing_active());
   auto snapshot_it = clean_snapshots.find(type_id);
   if (committed && snapshot_it != clean_snapshots.end() && snapshot_it->second != after) {
-    MOLE_TRY(command_history->push(std::make_unique<EditNodeManagerCommand>(scene, read_binder.get(), node_uuid, type_id, snapshot_it->second, after)));
+    MOLE_TRY(command_history->push(std::make_unique<EditNodeManagerCommand>(scene, read_binder.get(), node_uuid, type_id, snapshot_it->second, after)), "manager {}", type_id);
   }
 
   if (!reflector.is_editing_active()) {

@@ -12,9 +12,8 @@ Result<std::unique_ptr<IImGuiBridge>> IImGuiBridge::create(const ImGuiBridgeOpti
   switch (options.renderer_type) {
     case ERendererType::Vulkan: {
 #if defined(MOLE_PLATFORM_WINDOWS)
-      auto r_bridge = Win32VulkanImGuiBridge::create(context, options.native_window_handle, options.presenter);
-      if (!r_bridge) return mole::fail(r_bridge.error());
-      return std::unique_ptr<IImGuiBridge>(std::move(r_bridge).value());
+      MOLE_TRY_ASSIGN(std::unique_ptr<IImGuiBridge> bridge, Win32VulkanImGuiBridge::create(context, options.native_window_handle, options.presenter));
+      return bridge;
 #else
       return mole::fail("Vulkan ImGui bridge is only supported on Windows");
 #endif
@@ -24,4 +23,4 @@ Result<std::unique_ptr<IImGuiBridge>> IImGuiBridge::create(const ImGuiBridgeOpti
   }
 }
 
-} // namespace mole
+} // mole

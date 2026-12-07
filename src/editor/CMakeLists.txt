@@ -35,6 +35,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/asset_type_name.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
@@ -48,6 +49,9 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/project_asset_pipeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/iim_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
@@ -59,6 +63,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
