@@ -63,6 +63,7 @@ public:
     uuids[index] = uuid;
     cache.try_emplace(uuids[index], index);
     assets[index].ref_count = 1;
+    assets[index].state = EAssetState::Loaded; // a reused slot is still Unloaded from release()
 
     return AssetHandle<T>(this, index, assets[index].generation);
   }
