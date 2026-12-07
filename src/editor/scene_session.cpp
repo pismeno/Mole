@@ -4,6 +4,8 @@
 #include <span>
 #include <utility>
 
+#include <imgui.h>
+
 #include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/ieditor_panel.hpp"
@@ -34,13 +36,15 @@ Result<void> SceneSession::init(const EditorContext& context, AssetHandle<SceneA
   MOLE_TRY_ASSIGN(scene, node_system_context.scene_factory->instantiate_scene(std::move(scene_asset)));
   selection = std::make_unique<SceneSelection>();
   read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
+  write_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonWriteReflector>();
   command_history = std::make_unique<CommandHistory>();
 
   scene_context = SceneContext{
     .scene = scene.get(),
     .selection = selection.get(),
     .command_history = command_history.get(),
-    .read_binder = read_binder.get()
+    .read_binder = read_binder.get(),
+    .write_binder = write_binder.get()
   };
 
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
@@ -57,6 +61,21 @@ void SceneSession::update() {
 
 void SceneSession::end_frame() {
   scene->end_frame();
+}
+
+Result<void> SceneSession::handle_shortcuts() {
+  // Undoing mid-drag would fight the widget's live preview and its pending undo snapshot
+  if (ImGui::IsAnyItemActive()) return mole::ok();
+
+  const ImGuiInputFlags flags = ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_Repeat;
+  if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, flags)) {
+    MOLE_TRY(command_history->undo(), "undo");
+  }
+  if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, flags)) {
+    MOLE_TRY(command_history->redo(), "redo");
+  }
+
+  return mole::ok();
 }
 
 std::span<const std::unique_ptr<IEditorPanel>> SceneSession::get_panels() const {

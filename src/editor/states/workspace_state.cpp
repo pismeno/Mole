@@ -131,6 +131,12 @@ Result<void> WorkspaceState::render() {
   if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) request_scene_load("scene2.scene.json");
   if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) request_scene_load("missing.scene.json"); // failure path, keeps the current scene
 
+  // Before the panels, so every panel draws the scene as it is after the undo/redo
+  auto r_shortcuts = scene_session->handle_shortcuts();
+  if (!r_shortcuts) {
+    logger->error(r_shortcuts.failure(), "Failed to apply undo/redo");
+  }
+
   render_panels(scene_session->get_panels(), dockspace_id);
   render_panels(panels, dockspace_id);
 

@@ -19,8 +19,9 @@ struct SceneContext {
   Scene* scene;
   SceneSelection* selection;
   CommandHistory* command_history;
-  /** @brief Read binder shared by the inspector and the commands it pushes, so undo entries never outlive it. */
+  /** @brief JSON binders shared by panels and the commands they push, so undo entries never outlive them. */
   const ManagerReflectorBinder<JsonReadReflector>* read_binder;
+  const ManagerReflectorBinder<JsonWriteReflector>* write_binder;
 };
 
 } // mole

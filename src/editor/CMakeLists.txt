@@ -71,6 +71,10 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/reparent_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/reparent_node_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/destroy_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/destroy_node_command.cpp
 )
 
 target_link_libraries(MoleEditor

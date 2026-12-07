@@ -183,7 +183,7 @@ public:
     for (const auto& pending : pending_parents) {
       auto it = uuid_remapping_table.find(pending.saved_parent_uuid);
       if (it != uuid_remapping_table.end()) {
-        scene->reparent_node(pending.child, it->second);
+        MOLE_TRY(scene->reparent_node(pending.child, it->second), "parent {}", pending.saved_parent_uuid.to_string());
       }
     }
 

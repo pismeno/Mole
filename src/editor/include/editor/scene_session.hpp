@@ -30,6 +30,12 @@ public:
   void update();
   void end_frame();
 
+  /**
+   * @brief Applies the undo (Ctrl+Z) and redo (Ctrl+Y) shortcuts to this scene's history.
+   * Call inside an ImGui frame, before the scene panels render. A focused text field keeps the shortcuts for itself.
+   */
+  Result<void> handle_shortcuts();
+
   /** @brief Panels that show or edit this scene, destroyed together with it. */
   [[nodiscard]] std::span<const std::unique_ptr<IEditorPanel>> get_panels() const;
 
@@ -42,6 +48,7 @@ private:
   std::unique_ptr<Scene> scene;
   std::unique_ptr<SceneSelection> selection;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;
+  std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder;
   std::unique_ptr<CommandHistory> command_history;
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
