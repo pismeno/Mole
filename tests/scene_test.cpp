@@ -155,6 +155,70 @@ TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
   CHECK(scene.get_node_managers(root_b).empty());
 }
 
+TEST_CASE("Scene: reparent_node moves subtrees, detaches to the root and rejects cycles") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  NodeID a = scene.create_node(NodeID::INVALID, "node");
+  NodeID b = scene.create_node(a, "node");
+  NodeID c = scene.create_node(b, "node");
+  NodeID other = scene.create_node(NodeID::INVALID, "node");
+
+  CHECK(scene.is_ancestor_of(a, c));
+  CHECK(scene.is_ancestor_of(b, c));
+  CHECK_FALSE(scene.is_ancestor_of(c, a));
+  CHECK_FALSE(scene.is_ancestor_of(c, c));
+  CHECK_FALSE(scene.is_ancestor_of(NodeID::INVALID, c));
+
+  SUBCASE("moving a subtree under another parent") {
+    REQUIRE(scene.reparent_node(b, other).is_ok());
+    CHECK(scene.get_nodes_parent(b) == other);
+    CHECK(scene.get_nodes_parent(c) == b);
+    CHECK(scene.get_nodes_children(a).empty());
+    CHECK(scene.get_nodes_children(other) == std::vector<NodeID>{b});
+  }
+
+  SUBCASE("detaching to the root") {
+    REQUIRE(scene.reparent_node(b, NodeID::INVALID).is_ok());
+    CHECK(scene.get_nodes_parent(b) == NodeID::INVALID);
+    CHECK(scene.get_nodes_children(a).empty());
+    CHECK(scene.get_root_nodes().size() == 3);
+  }
+
+  SUBCASE("cycles and self-parenting are rejected without changes") {
+    CHECK_FALSE(scene.reparent_node(a, c).is_ok());
+    CHECK_FALSE(scene.reparent_node(a, b).is_ok());
+    CHECK_FALSE(scene.reparent_node(b, b).is_ok());
+    CHECK(scene.get_nodes_parent(a) == NodeID::INVALID);
+    CHECK(scene.get_nodes_parent(b) == a);
+    CHECK(scene.get_nodes_parent(c) == b);
+  }
+
+  SUBCASE("reparenting to the current parent keeps the sibling order") {
+    NodeID b2 = scene.create_node(a, "node");
+    REQUIRE(scene.reparent_node(b, a).is_ok());
+    CHECK(scene.get_nodes_children(a) == std::vector<NodeID>{b, b2});
+  }
+}
+
+TEST_CASE("Scene: a node detached to the root stops inheriting its old parent's transform") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  scene.add_manager(std::make_unique<TransformManager>());
+  const std::string managers[] = {TransformManager::TYPE_ID};
+  scene.add_node_type("spatial", managers);
+  TransformManager* transforms = scene.get_manager<TransformManager>();
+
+  NodeID parent = scene.create_node(NodeID::INVALID, "spatial");
+  NodeID child = scene.create_node(parent, "spatial");
+  REQUIRE(transforms->set_node_position(parent, glm::vec2(10.0f, 0.0f)).is_ok());
+  scene.update();
+  REQUIRE(transforms->get_global_matrix(child)[2][0] == doctest::Approx(10.0f));
+
+  REQUIRE(scene.reparent_node(child, NodeID::INVALID).is_ok());
+  scene.update();
+  CHECK(transforms->get_global_matrix(child)[2][0] == doctest::Approx(0.0f));
+}
+
 TEST_CASE("TransformManager: applying edited JSON through the binder updates the global matrix") {
   Logger logger;
   Scene scene(&logger, "test_scene");
