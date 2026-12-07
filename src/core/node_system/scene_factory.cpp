@@ -95,12 +95,7 @@ Result<std::unique_ptr<Scene>> SceneFactory::instantiate_scene(AssetHandle<Scene
   }
 
   JsonReadReflector reader(json);
-  auto r_scene = load_scene(reader);
-  if (!r_scene) {
-    return mole::fail(r_scene.error());
-  }
-
-  std::unique_ptr<Scene> scene = std::move(r_scene).value();
+  MOLE_TRY_ASSIGN(std::unique_ptr<Scene> scene, load_scene(reader), "scene {}", scene_asset.get_uuid().to_string());
   scene->set_source_asset(scene_asset);
   return scene;
 }

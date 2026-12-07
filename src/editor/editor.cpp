@@ -203,6 +203,7 @@ Result<void> Editor::run() {
 
     if (inputs.is_key_pressed(EKeyCode::M)) {
       (void)material_pool->set_property(test_mat_id2, "tint", glm::vec4(0.0f, 1.0f, 0.0f, 1.0f));
+      logger->info("test works!");
     }
 
     if (inputs.is_key_released(EKeyCode::M)) {

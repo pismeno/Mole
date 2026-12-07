@@ -25,10 +25,9 @@ FileWatcher::~FileWatcher() {
 }
 
 Result<std::unique_ptr<FileWatcher>> FileWatcher::create(std::string_view watch_path, const EditorContext& context) {
-  auto r_resolve_path = context.os_context->file_system->resolve(watch_path);
-  if (!r_resolve_path) return mole::fail(r_resolve_path.error());
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, context.os_context->file_system->resolve(watch_path), "{}", watch_path);
 
-  std::unique_ptr<FileWatcher> watcher(new FileWatcher(std::move(r_resolve_path).value()));
+  std::unique_ptr<FileWatcher> watcher(new FileWatcher(std::move(resolved)));
   watcher->start();
 
   return std::move(watcher);
@@ -93,4 +92,4 @@ void FileWatcher::push_event(std::filesystem::path path, EFileWatchEventType typ
   }
 }
 
-} // namespace mole
+} // mole

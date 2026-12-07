@@ -21,14 +21,11 @@ ProcessOrchestrator::ProcessOrchestrator(const EditorContext& context) :
 ProcessOrchestrator::~ProcessOrchestrator() = default;
 
 Result<void> ProcessOrchestrator::spawn(const std::vector<std::string>& command, std::function<void()> on_finish) {
-  auto r_process = Subprocess::create(command);
-  if (!r_process) {
-    return mole::fail("Failed to start subprocess: " + r_process.error());
-  }
+  MOLE_TRY_ASSIGN(std::unique_ptr<Subprocess> process, Subprocess::create(command), "{}", command.empty() ? std::string() : command[0]);
 
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
-    pending_jobs.push_back(ProcessJob{std::move(r_process).value(), std::move(on_finish)});
+    pending_jobs.push_back(ProcessJob{std::move(process), std::move(on_finish)});
   }
 
   return mole::ok();
@@ -125,4 +122,4 @@ void ProcessOrchestrator::flush_and_wait() {
   active_jobs.clear();
 }
 
-} // namespace mole
+} // mole

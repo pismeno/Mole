@@ -46,7 +46,8 @@ Result<void> GameViewportPanel::render(uint32_t dockspace_id) {
   ImGui::PopStyleVar();
   Result<void> r_viewport = visible ? render_game_viewport() : mole::ok();
   ImGui::End(); // always matched, even on failure
-  return r_viewport;
+  MOLE_TRY(std::move(r_viewport));
+  return mole::ok();
 }
 
 Result<void> GameViewportPanel::render_game_viewport() {

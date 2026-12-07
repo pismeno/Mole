@@ -25,10 +25,8 @@ Result<std::unique_ptr<IRenderer>> IRenderer::create(ERendererType type, Renderi
     }
     case ERendererType::Vulkan: {
 #ifdef MOLE_PLATFORM_WINDOWS
-      auto r_vulkan = VulkanRenderer::create(context);
-      if (!r_vulkan) return mole::fail(r_vulkan.error());
-
-      return std::unique_ptr<IRenderer>(std::move(r_vulkan).value());
+      MOLE_TRY_ASSIGN(std::unique_ptr<IRenderer> renderer, VulkanRenderer::create(context));
+      return renderer;
 #else
       return mole::fail("Vulkan renderer is only supported on Windows");
 #endif
@@ -42,4 +40,4 @@ Result<std::unique_ptr<IRenderer>> IRenderer::create(ERendererType type, Renderi
   }
 }
 
-} // namespace mole
+} // mole

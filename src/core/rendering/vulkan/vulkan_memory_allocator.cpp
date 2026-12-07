@@ -9,6 +9,7 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "rendering/vulkan/vulkan_context.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -16,8 +17,7 @@ namespace mole {
 Result<std::unique_ptr<VulkanMemoryAllocator>> VulkanMemoryAllocator::create(VulkanContext& vk_context) {
   std::unique_ptr<VulkanMemoryAllocator> allocator(new VulkanMemoryAllocator());
 
-  auto r_create_vma = allocator->create_vma(vk_context);
-  if (!r_create_vma) return mole::fail(r_create_vma.error());
+  MOLE_TRY(allocator->create_vma(vk_context));
 
   return std::move(allocator);
 }
@@ -32,7 +32,7 @@ Result<void> VulkanMemoryAllocator::create_vma(VulkanContext& vk_context) {
 
   auto vkr_create_allocator = vma::raii::createAllocator(vk_context.get_instance(), vk_context.get_logical_device(), create_info);
   if (vkr_create_allocator.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create AMD VMA allocator");
+    return vk_fail(vkr_create_allocator.result, "Failed to create AMD VMA allocator");
   }
 
   vma_allocator = std::move(vkr_create_allocator.value);
@@ -56,7 +56,7 @@ Result<vma::raii::Buffer> VulkanMemoryAllocator::create_buffer(vk::BufferUsageFl
 
   auto vkr_create_buffer = vma_allocator.createBuffer(buffer_info, alloc_info);
   if (vkr_create_buffer.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create and allocate Buffer via VMA-Hpp");
+    return vk_fail(vkr_create_buffer.result, "Failed to create and allocate Buffer via VMA-Hpp");
   }
 
   vma::raii::Buffer buffer = std::move(vkr_create_buffer.value);

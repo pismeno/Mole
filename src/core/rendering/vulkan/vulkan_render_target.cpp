@@ -10,6 +10,7 @@
 #include "rendering/renderer_types.hpp"
 #include "rendering/vulkan/vulkan_context.hpp"
 #include "rendering/vulkan/vulkan_memory_allocator.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -73,7 +74,7 @@ Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const Vul
   };
 
   auto vkr_image = memory_allocator.get_allocator().createImage(image_info, alloc_info);
-  if (vkr_image.result != vk::Result::eSuccess) return mole::fail("Failed to create render target image");
+  if (vkr_image.result != vk::Result::eSuccess) return vk_fail(vkr_image.result, "Failed to create render target image");
   image = std::move(vkr_image.value);
 
   vk::ImageViewCreateInfo view_info{
@@ -88,7 +89,7 @@ Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const Vul
   };
 
   auto vkr_view = vk_context.get_logical_device().createImageView(view_info);
-  if (vkr_view.result != vk::Result::eSuccess) return mole::fail("Failed to create render target image view");
+  if (vkr_view.result != vk::Result::eSuccess) return vk_fail(vkr_view.result, "Failed to create render target image view");
   image_view = std::move(vkr_view.value);
 
   return mole::ok();

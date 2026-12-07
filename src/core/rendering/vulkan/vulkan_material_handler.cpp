@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -57,23 +58,17 @@ Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(con
   std::unique_ptr<VulkanMaterialHandler> handler(
       new VulkanMaterialHandler(vk_context, memory_allocator, frame_counter, context));
 
-  auto r_layout = handler->create_descriptor_set_layouts();
-  if (!r_layout) return mole::fail(r_layout.error());
+  MOLE_TRY(handler->create_descriptor_set_layouts());
 
-  auto r_pool = handler->create_descriptor_pool();
-  if (!r_pool) return mole::fail(r_pool.error());
+  MOLE_TRY(handler->create_descriptor_pool());
 
-  auto r_set = handler->create_descriptor_set();
-  if (!r_set) return mole::fail(r_set.error());
+  MOLE_TRY(handler->create_descriptor_set());
 
-  auto r_sampler = handler->create_default_sampler();
-  if (!r_sampler) return mole::fail(r_sampler.error());
+  MOLE_TRY(handler->create_default_sampler());
 
-  auto r_cmd_pool = handler->create_command_pool();
-  if (!r_cmd_pool) return mole::fail(r_cmd_pool.error());
+  MOLE_TRY(handler->create_command_pool());
 
-  auto r_mat_buffer = handler->create_material_buffer();
-  if (!r_mat_buffer) return mole::fail(r_mat_buffer.error());
+  MOLE_TRY(handler->create_material_buffer());
 
   return std::move(handler);
 }
@@ -107,7 +102,7 @@ Result<void> VulkanMaterialHandler::create_descriptor_set_layouts() {
                                                 .pBindings = bindings.data()};
 
   auto vkr_create = vk_context.get_logical_device().createDescriptorSetLayout(create_info);
-  if (vkr_create.result != vk::Result::eSuccess) return mole::fail("Failed to create descriptor set layout");
+  if (vkr_create.result != vk::Result::eSuccess) return vk_fail(vkr_create.result, "Failed to create descriptor set layout");
 
   descriptor_set_layout = std::move(vkr_create.value);
   return mole::ok();
@@ -127,7 +122,7 @@ Result<void> VulkanMaterialHandler::create_descriptor_pool() {
 
   auto vkr_create = vk_context.get_logical_device().createDescriptorPool(create_info);
   if (vkr_create.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create descriptor pool");
+    return vk_fail(vkr_create.result, "Failed to create descriptor pool");
   }
   descriptor_pool = std::move(vkr_create.value);
   return mole::ok();
@@ -140,7 +135,7 @@ Result<void> VulkanMaterialHandler::create_descriptor_set() {
       .descriptorPool = *descriptor_pool, .descriptorSetCount = 1, .pSetLayouts = &raw_layout};
 
   auto vkr_create = vk_context.get_logical_device().allocateDescriptorSets(alloc_info);
-  if (vkr_create.result != vk::Result::eSuccess) return mole::fail("Failed to allocate descriptor set");
+  if (vkr_create.result != vk::Result::eSuccess) return vk_fail(vkr_create.result, "Failed to allocate descriptor set");
 
   descriptor_set = std::move(vkr_create.value[0]);
   return mole::ok();
@@ -160,7 +155,7 @@ Result<void> VulkanMaterialHandler::create_default_sampler() {
 
   auto vkr_sampler = vk_context.get_logical_device().createSampler(sampler_info);
   if (vkr_sampler.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create default sampler");
+    return vk_fail(vkr_sampler.result, "Failed to create default sampler");
   }
   default_sampler = std::move(vkr_sampler.value);
   return mole::ok();
@@ -172,7 +167,7 @@ Result<void> VulkanMaterialHandler::create_command_pool() {
 
   auto vkr_pool = vk_context.get_logical_device().createCommandPool(pool_info);
   if (vkr_pool.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create transient command pool for texture uploads");
+    return vk_fail(vkr_pool.result, "Failed to create transient command pool for texture uploads");
   }
   command_pool = std::move(vkr_pool.value);
   return mole::ok();
@@ -181,10 +176,7 @@ Result<void> VulkanMaterialHandler::create_command_pool() {
 Result<void> VulkanMaterialHandler::create_material_buffer() {
   size_t total_buffer_size = MATERIAL_BUFFER_SIZE;
 
-  auto r_buf = memory_allocator.create_buffer(vk::BufferUsageFlagBits::eStorageBuffer, total_buffer_size);
-  if (!r_buf) return mole::fail(r_buf.error());
-
-  material_buffer = std::move(r_buf).value();
+  MOLE_TRY_ASSIGN(material_buffer, memory_allocator.create_buffer(vk::BufferUsageFlagBits::eStorageBuffer, total_buffer_size));
   material_buffer_mapped = material_buffer.getAllocation().getInfo().pMappedData;
 
   // 2. Link this buffer to Binding 1 in our Descriptor Set
@@ -227,9 +219,7 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
   }
 
   // 2. Stage pixel data
-  auto r_staging_buf = memory_allocator.create_buffer(vk::BufferUsageFlagBits::eTransferSrc, total_staging_bytes);
-  if (!r_staging_buf) return mole::fail(r_staging_buf.error());
-  vma::raii::Buffer staging_buffer = std::move(r_staging_buf).value();
+  MOLE_TRY_ASSIGN(vma::raii::Buffer staging_buffer, memory_allocator.create_buffer(vk::BufferUsageFlagBits::eTransferSrc, total_staging_bytes));
 
   uint8_t* staging_mapped = static_cast<uint8_t*>(staging_buffer.getAllocation().getInfo().pMappedData);
   for (size_t i = 0; i < uploads.size(); ++i) {
@@ -238,9 +228,7 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
   }
 
   // 3. Allocate and begin one-time command buffer
-  auto r_cmd = allocate_upload_command_buffer();
-  if (!r_cmd) return mole::fail(r_cmd.error());
-  vk::raii::CommandBuffer cmd_buffer = std::move(r_cmd).value();
+  MOLE_TRY_ASSIGN(vk::raii::CommandBuffer cmd_buffer, allocate_upload_command_buffer());
 
   // 4. Create GPU resources, prep barriers, and record transfers
   std::vector<vk::ImageMemoryBarrier2> pre_copy_barriers;
@@ -257,13 +245,8 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
     const auto& asset = uploads[i].asset;
     uint32_t slot = uploads[i].slot;
 
-    auto r_gpu_image = create_texture_image(asset);
-    if (!r_gpu_image) return mole::fail("Failed to create GPU texture image");
-    vma::raii::Image gpu_image = std::move(r_gpu_image).value();
-
-    auto r_gpu_view = create_texture_image_view(*gpu_image);
-    if (!r_gpu_view) return mole::fail("Failed to create texture image view");
-    vk::raii::ImageView gpu_view = std::move(r_gpu_view).value();
+    MOLE_TRY_ASSIGN(vma::raii::Image gpu_image, create_texture_image(asset), "texture slot {}", slot);
+    MOLE_TRY_ASSIGN(vk::raii::ImageView gpu_view, create_texture_image_view(*gpu_image), "texture slot {}", slot);
 
     pre_copy_barriers.push_back(vk::ImageMemoryBarrier2{
       .srcStageMask = vk::PipelineStageFlagBits2::eTopOfPipe,
@@ -342,14 +325,17 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
   });
 
   // 6. Submit and wait
-  if (cmd_buffer.end() != vk::Result::eSuccess) return mole::fail("Failed to end upload command buffer");
+  vk::Result vkr_end = cmd_buffer.end();
+  if (vkr_end != vk::Result::eSuccess) return vk_fail(vkr_end, "Failed to end upload command buffer");
 
   vk::SubmitInfo submit_info{.commandBufferCount = 1, .pCommandBuffers = &*cmd_buffer};
-  if (vk_context.get_graphics_queue().submit(submit_info, nullptr) != vk::Result::eSuccess) {
-    return mole::fail("Failed to submit texture upload command buffer");
+  vk::Result vkr_submit = vk_context.get_graphics_queue().submit(submit_info, nullptr);
+  if (vkr_submit != vk::Result::eSuccess) {
+    return vk_fail(vkr_submit, "Failed to submit texture upload command buffer");
   }
-  if (vk_context.get_graphics_queue().waitIdle() != vk::Result::eSuccess) {
-    return mole::fail("Failed to wait for texture upload to finish");
+  vk::Result vkr_wait_idle = vk_context.get_graphics_queue().waitIdle();
+  if (vkr_wait_idle != vk::Result::eSuccess) {
+    return vk_fail(vkr_wait_idle, "Failed to wait for texture upload to finish");
   }
 
   // 7. Write descriptors
@@ -359,8 +345,7 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
 }
 
 Result<void> VulkanMaterialHandler::update_texture_buffer() {
-  auto r_make_versions_current = make_texture_versions_current();
-  if (!r_make_versions_current) return mole::fail(r_make_versions_current.error());
+  MOLE_TRY(make_texture_versions_current());
 
   std::vector<AssetHandle<ImageAsset>> pending = bindless_texture_registry->get_pending_texture_uploads();
   if (pending.empty()) {
@@ -373,12 +358,9 @@ Result<void> VulkanMaterialHandler::update_texture_buffer() {
     uploads.push_back({.slot = bindless_texture_registry->get_index(asset), .asset = asset});
   }
 
-  auto result = upload_textures_to_gpu(uploads);
-  if (result) {
-    bindless_texture_registry->clear_pending_texture_uploads();
-  }
-
-  return result;
+  MOLE_TRY(upload_textures_to_gpu(uploads));
+  bindless_texture_registry->clear_pending_texture_uploads();
+  return mole::ok();
 }
 
 Result<void> VulkanMaterialHandler::make_texture_versions_current() {
@@ -403,7 +385,8 @@ Result<void> VulkanMaterialHandler::make_texture_versions_current() {
     }
   }
 
-  return upload_textures_to_gpu(outdated_textures);
+  MOLE_TRY(upload_textures_to_gpu(outdated_textures));
+  return mole::ok();
 }
 
 Result<vk::raii::CommandBuffer> VulkanMaterialHandler::allocate_upload_command_buffer() {
@@ -513,7 +496,7 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
 
   // Increase texture references
   std::vector<uint64_t> texture_ids;
-  auto r_with = material_pool->with_material(material_id, [&](const Material& material) {
+  MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) {
     for (auto& [name, property] : material.properties) {
       if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
         uint64_t tex_id = texture->get_packed_id();
@@ -521,18 +504,14 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
         texture_ids.push_back(tex_id);
       }
     }
-  });
-  if (!r_with) return mole::fail(r_with.error());
+  }));
 
-  auto r_packed = packed_material_cache->get(material_id);
-  if (!r_packed) return mole::fail(r_packed.error());
-  const PackedMaterial& packed_material = r_packed.value();
+  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
 
   if (packed_material.data.empty()) return mole::ok();
 
   if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
-    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " +
-                      std::to_string(MAX_MATERIAL_SIZE) + " bytes");
+    return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
   }
 
   uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
@@ -570,14 +549,13 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
   GpuMaterial& gpu_material = it->second;
 
   std::vector<uint64_t> new_texture_ids;
-  auto r_with = material_pool->with_material(material_id, [&](const Material& material) {
+  MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) {
     for (auto& [name, property] : material.properties) {
       if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
         new_texture_ids.push_back(texture->get_packed_id());
       }
     }
-  });
-  if (!r_with) return mole::fail(r_with.error());
+  }));
 
   for (uint64_t tex_id : new_texture_ids) {
     add_texture_reference(tex_id);
@@ -589,15 +567,12 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
 
   gpu_material.texture_ids = std::move(new_texture_ids);
 
-  auto r_packed = packed_material_cache->get(material_id);
-  if (!r_packed) return mole::fail(r_packed.error());
-  const PackedMaterial& packed_material = r_packed.value();
+  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
 
   if (packed_material.data.empty()) return mole::ok();
 
   if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
-    return mole::fail("Packed material data is too large for VulkanMaterialHandler, it exceeds " +
-                      std::to_string(MAX_MATERIAL_SIZE) + " bytes");
+    return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
   }
 
   uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
@@ -610,7 +585,7 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
         remove_texture_reference(tex_id);
       }
       allocated_materials.erase(it);
-      return mole::fail(r_offset.error());
+      MOLE_TRY(std::move(r_offset), "resizing to {} bytes", byte_size);
     }
     gpu_material.byte_offset = r_offset.value();
     gpu_material.byte_size = byte_size;

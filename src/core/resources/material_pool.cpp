@@ -87,9 +87,8 @@ Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(MaterialI
 }
 
 Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_vertex_shader(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return get_vertex_shader(material_id);
 }
 
 Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(MaterialID material_id) const {
@@ -101,9 +100,8 @@ Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(Mater
 }
 
 Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_fragment_shader(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return get_fragment_shader(material_id);
 }
 
 Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std::string_view property) const {
@@ -120,9 +118,8 @@ Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std:
 }
 
 Result<MaterialProperty> MaterialPool::get_property(UUID uuid, std::string_view property) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_property(r_id.value(), property);
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return get_property(material_id, property);
 }
 
 Result<UUID> MaterialPool::get_uuid(MaterialID material_id) const {
@@ -142,9 +139,8 @@ Result<uint32_t> MaterialPool::get_version(MaterialID material_id) const {
 }
 
 Result<uint32_t> MaterialPool::get_version(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_version(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return get_version(material_id);
 }
 
 Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view property, MaterialProperty value) {
@@ -164,9 +160,8 @@ Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view
 }
 
 Result<void> MaterialPool::set_property(UUID uuid, std::string_view property, MaterialProperty value) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_property(r_id.value(), property, std::move(value));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return set_property(material_id, property, std::move(value));
 }
 
 Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle<VertexShaderAsset> shader) {
@@ -181,9 +176,8 @@ Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle
 }
 
 Result<void> MaterialPool::set_vertex_shader(UUID uuid, AssetHandle<VertexShaderAsset> shader) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_vertex_shader(r_id.value(), std::move(shader));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return set_vertex_shader(material_id, std::move(shader));
 }
 
 Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHandle<FragmentShaderAsset> shader) {
@@ -198,9 +192,8 @@ Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHand
 }
 
 Result<void> MaterialPool::set_fragment_shader(UUID uuid, AssetHandle<FragmentShaderAsset> shader) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_fragment_shader(r_id.value(), std::move(shader));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return set_fragment_shader(material_id, std::move(shader));
 }
 
 Result<void> MaterialPool::set_source_asset(MaterialID material_id, AssetHandle<MaterialAsset> asset) {
@@ -276,9 +269,8 @@ Result<void> MaterialPool::reload_from_source(MaterialID material_id) {
 }
 
 Result<void> MaterialPool::reload_from_source(UUID uuid) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return reload_from_source(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return reload_from_source(material_id);
 }
 
 void MaterialPool::reload_all_from_source() {
@@ -306,9 +298,8 @@ Result<void> MaterialPool::destroy(MaterialID material_id) {
 }
 
 Result<void> MaterialPool::destroy(UUID uuid) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return destroy(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  return destroy(material_id);
 }
 
 void MaterialPool::clear() {

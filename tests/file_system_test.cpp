@@ -150,6 +150,18 @@ TEST_CASE("WindowsFileSystem: exists, is_file, and is_dir") {
   std::filesystem::remove_all(temp_dir, ec);
 }
 
+TEST_CASE("WindowsFileSystem: unresolvable path keeps resolve() origin") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  auto r_bytes = fs->read_bytes("nomount://x");
+  REQUIRE_FALSE(r_bytes.is_ok());
+  CHECK(r_bytes.error() == "No mount point for prefix: nomount");
+  REQUIRE(r_bytes.failure().trace().size() >= 2);
+  CHECK(r_bytes.failure().trace().back().context == "nomount://x");
+}
+
 TEST_CASE("WindowsFileSystem: list_dir") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());

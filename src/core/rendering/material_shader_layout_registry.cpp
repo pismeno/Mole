@@ -23,12 +23,14 @@ Result<MaterialShaderLayout> MaterialShaderLayoutRegistry::get(uint64_t shader_i
     return it->second.layout;
   }
 
-  auto r_reflect = material_shader_layout_reflector->reflect(spirv_words, size_bytes);
-  if (!r_reflect) return r_reflect;
+  MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_reflector->reflect(spirv_words, size_bytes), "shader {}", shader_id);
 
-  CachedLayout cached{.version = shader_version, .layout = std::move(r_reflect).value()};
+  CachedLayout cached{
+    .version = shader_version,
+    .layout = std::move(layout)
+  };
   material_shader_layouts[shader_id] = cached;
   return material_shader_layouts[shader_id].layout;
 }
 
-} // namespace mole
+} // mole

@@ -15,6 +15,7 @@
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
 
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -22,14 +23,11 @@ namespace mole {
 Result<std::unique_ptr<VulkanContext>> VulkanContext::create() {
   auto context = std::unique_ptr<VulkanContext>(new VulkanContext());
 
-  auto r_create_instance = context->create_instance();
-  if (!r_create_instance) return mole::fail(r_create_instance.error());
+  MOLE_TRY(context->create_instance());
 
-  auto r_pick_physical_device = context->pick_physical_device();
-  if (!r_pick_physical_device) return mole::fail(r_pick_physical_device.error());
+  MOLE_TRY(context->pick_physical_device());
 
-  auto r_create_logical_device = context->create_logical_device();
-  if (!r_create_logical_device) return mole::fail(r_create_logical_device.error());
+  MOLE_TRY(context->create_logical_device());
 
   return std::move(context);
 }
@@ -66,7 +64,7 @@ Result<void> VulkanContext::create_instance() {
 
   auto vkr_create = vk::createInstance(create_info);
   if (vkr_create.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create Vulkan Instance");
+    return vk_fail(vkr_create.result, "Failed to create Vulkan Instance");
   }
 
   vk_instance = vk::raii::Instance(context, vkr_create.value);
@@ -93,7 +91,7 @@ inline uint32_t calculate_texture_capacity(const vk::PhysicalDeviceLimits& limit
 Result<void> VulkanContext::pick_physical_device() {
   auto phys_devs_res = vk_instance.enumeratePhysicalDevices();
   if (phys_devs_res.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to enumerate physical devices");
+    return vk_fail(phys_devs_res.result, "Failed to enumerate physical devices");
   }
 
   std::vector<vk::raii::PhysicalDevice> physicalDevices = phys_devs_res.value;
@@ -307,7 +305,7 @@ Result<void> VulkanContext::create_logical_device() {
 
   auto vkr_create_logical_device = physical_device.createDevice(device_create_info);
   if (vkr_create_logical_device.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create logical device");
+    return vk_fail(vkr_create_logical_device.result, "Failed to create logical device");
   }
   logical_device = std::move(vkr_create_logical_device.value);
 

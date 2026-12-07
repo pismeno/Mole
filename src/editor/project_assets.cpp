@@ -123,7 +123,7 @@ Result<AssetTree> ProjectAssets::build_tree() const {
 
     auto r_list = file_system->list_dir(to_asset_path(folder_path));
     if (!r_list) {
-      if (i == AssetTree::ROOT) return mole::fail("Failed to list assets root: " + r_list.error());
+      if (i == AssetTree::ROOT) MOLE_TRY(std::move(r_list), "assets root");
       logger->warn(r_list.failure(), "Failed to list asset folder '{}'", folder_path);
       continue;
     }
@@ -206,10 +206,7 @@ Result<AssetTree> ProjectAssets::build_tree() const {
 }
 
 Result<nlohmann::json> ProjectAssets::read_meta_json(const std::string& asset_path) const {
-  auto r_read_bytes = file_system->read_bytes(asset_path + ".meta");
-  if (!r_read_bytes) return mole::fail("Failed to read asset's .meta file: " + r_read_bytes.error());
-
-  std::vector<uint8_t> bytes = std::move(r_read_bytes).value();
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> bytes, file_system->read_bytes(asset_path + ".meta"));
   nlohmann::json json = nlohmann::json::parse(bytes, nullptr, false);
 
   if (json.is_discarded()) {

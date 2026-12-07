@@ -30,6 +30,7 @@
 #include "rendering/vulkan/vulkan_pipeline_cache.hpp"
 #include "rendering/vulkan/vulkan_presenter.hpp"
 #include "rendering/vulkan/vulkan_render_target.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "rendering/vulkan/vulkan_swapchain.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
@@ -133,7 +134,7 @@ Result<void> VulkanRenderer::create_command_pool() {
 
   auto vkr_create_command_pool = vk_context->get_logical_device().createCommandPool(pool_info);
   if (vkr_create_command_pool.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create command pool");
+    return vk_fail(vkr_create_command_pool.result, "Failed to create command pool");
   }
 
   command_pool = std::move(vkr_create_command_pool.value);
@@ -169,7 +170,7 @@ Result<void> VulkanRenderer::create_descriptor_set_layout() {
   auto vkr_create_desc_set_layout =
       vk_context->get_logical_device().createDescriptorSetLayout(descriptor_set_layout_info);
   if (vkr_create_desc_set_layout.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create descriptor set layout");
+    return vk_fail(vkr_create_desc_set_layout.result, "Failed to create descriptor set layout");
   }
 
   descriptor_set_layout = std::move(vkr_create_desc_set_layout.value);
@@ -206,7 +207,7 @@ Result<void> VulkanRenderer::create_frame_data() {
 
   auto vkr_ubo_pool = vk_context->get_logical_device().createDescriptorPool(pool_info);
   if (vkr_ubo_pool.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create UBO descriptor pool");
+    return vk_fail(vkr_ubo_pool.result, "Failed to create UBO descriptor pool");
   }
   ubo_descriptor_pool = std::move(vkr_ubo_pool.value);
 
@@ -218,7 +219,7 @@ Result<void> VulkanRenderer::create_frame_data() {
 
   auto vkr_cmd_buffers = vk_context->get_logical_device().allocateCommandBuffers(alloc_info);
   if (vkr_cmd_buffers.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to allocate command buffers");
+    return vk_fail(vkr_cmd_buffers.result, "Failed to allocate command buffers");
   }
 
   for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
@@ -227,7 +228,7 @@ Result<void> VulkanRenderer::create_frame_data() {
     auto vkr_fence = vk_context->get_logical_device().createFence(vk::FenceCreateInfo{
       .flags = vk::FenceCreateFlagBits::eSignaled
     });
-    if (vkr_fence.result != vk::Result::eSuccess) return mole::fail("Failed to create fence");
+    if (vkr_fence.result != vk::Result::eSuccess) return vk_fail(vkr_fence.result, "Failed to create fence");
     frame.in_flight_fence = std::move(vkr_fence.value);
 
     frame.command_buffer = std::move(vkr_cmd_buffers.value[i]);
@@ -249,7 +250,7 @@ Result<void> VulkanRenderer::create_frame_data() {
 
     auto vkr_desc_set = vk_context->get_logical_device().allocateDescriptorSets(desc_alloc_info);
     if (vkr_desc_set.result != vk::Result::eSuccess) {
-      return mole::fail("Failed to allocate frame UBO descriptor set");
+      return vk_fail(vkr_desc_set.result, "Failed to allocate frame UBO descriptor set");
     }
     frame.descriptor_set = std::move(vkr_desc_set.value[0]);
 
@@ -297,8 +298,9 @@ Result<void> VulkanRenderer::begin_frame() {
   const vk::raii::Device& device = vk_context->get_logical_device();
 
   // 1. Wait for the GPU to finish with this frame's resources
-  if (device.waitForFences(*frame.in_flight_fence, vk::True, UINT64_MAX) != vk::Result::eSuccess) {
-    return mole::fail("Failed to wait for the in-flight fence (device lost?)");
+  vk::Result vkr_wait_fences = device.waitForFences(*frame.in_flight_fence, vk::True, UINT64_MAX);
+  if (vkr_wait_fences != vk::Result::eSuccess) {
+    return vk_fail(vkr_wait_fences, "Failed to wait for the in-flight fence (device lost?)");
   }
 
   // 2. Release render targets no in-flight frame can reference anymore
@@ -307,12 +309,14 @@ Result<void> VulkanRenderer::begin_frame() {
   });
 
   // 3. Reset only once we're sure this frame will be submitted in end_frame
-  if (device.resetFences(*frame.in_flight_fence) != vk::Result::eSuccess) {
-    return mole::fail("Failed to reset the in-flight fence");
+  vk::Result vkr_reset_fences = device.resetFences(*frame.in_flight_fence);
+  if (vkr_reset_fences != vk::Result::eSuccess) {
+    return vk_fail(vkr_reset_fences, "Failed to reset the in-flight fence");
   }
 
-  if (frame.command_buffer.begin({}) != vk::Result::eSuccess) {
-    return mole::fail("Failed to begin the frame command buffer");
+  vk::Result vkr_begin = frame.command_buffer.begin({});
+  if (vkr_begin != vk::Result::eSuccess) {
+    return vk_fail(vkr_begin, "Failed to begin the frame command buffer");
   }
 
   pass_cursor = 0;
@@ -548,8 +552,9 @@ Result<void> VulkanRenderer::end_frame() {
     image_indices.push_back(presenter.get_acquired_image_index());
   }
 
-  if (frame.command_buffer.end() != vk::Result::eSuccess) {
-    return mole::fail("Failed to end the frame command buffer");
+  vk::Result vkr_end = frame.command_buffer.end();
+  if (vkr_end != vk::Result::eSuccess) {
+    return vk_fail(vkr_end, "Failed to end the frame command buffer");
   }
 
   const vk::SubmitInfo submit_info{
@@ -562,8 +567,9 @@ Result<void> VulkanRenderer::end_frame() {
     .pSignalSemaphores = signal_semaphores.data()
   };
 
-  if (vk_context->get_graphics_queue().submit(submit_info, *frame.in_flight_fence) != vk::Result::eSuccess) {
-    return mole::fail("Failed to submit the frame (device lost?)");
+  vk::Result vkr_submit = vk_context->get_graphics_queue().submit(submit_info, *frame.in_flight_fence);
+  if (vkr_submit != vk::Result::eSuccess) {
+    return vk_fail(vkr_submit, "Failed to submit the frame (device lost?)");
   }
 
   // 2. Present every presenter drawn into this frame with one call
@@ -677,8 +683,9 @@ Result<void> VulkanRenderer::destroy(PresenterID presenter) {
     return mole::fail("destroy called on a presenter that was drawn into this frame");
   }
 
-  if (vk_context->get_logical_device().waitIdle() != vk::Result::eSuccess) {
-    return mole::fail("Failed to wait for device idle before destroying a presenter");
+  vk::Result vkr_wait_idle = vk_context->get_logical_device().waitIdle();
+  if (vkr_wait_idle != vk::Result::eSuccess) {
+    return vk_fail(vkr_wait_idle, "Failed to wait for device idle before destroying a presenter");
   }
 
   (void)render_targets.erase(entry->render_target);
