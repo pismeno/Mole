@@ -63,6 +63,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
