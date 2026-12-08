@@ -48,6 +48,7 @@ public:
 
   /** @brief Returns the node type name of the node, or an empty view if the node is invalid. */
   [[nodiscard]] std::string_view get_node_type(NodeID node_id) const noexcept;
+  [[nodiscard]] std::vector<std::string_view> get_node_types() const noexcept;
 
   /** @brief Returns the managers required by the node's type, or an empty span if the node or type is unknown. */
   [[nodiscard]] std::span<INodeManager* const> get_node_managers(NodeID node_id) const noexcept;

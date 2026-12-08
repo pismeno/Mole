@@ -70,6 +70,13 @@ std::string_view Scene::get_node_type(NodeID node_id) const noexcept {
   return record ? std::string_view(record->type) : std::string_view{};
 }
 
+std::vector<std::string_view> Scene::get_node_types() const noexcept {
+  std::vector<std::string_view> keys;
+  keys.reserve(node_type_definitions.size());
+  for (const auto& [name, def] : node_type_definitions) keys.emplace_back(name);
+  return std::move(keys);
+}
+
 std::span<INodeManager* const> Scene::get_node_managers(NodeID node_id) const noexcept {
   const NodeRecord* record = nodes.get(node_id);
   if (!record) return {};

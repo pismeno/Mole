@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include <doctest/doctest.h>
 #include <glm/glm.hpp>
@@ -153,6 +156,26 @@ TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
   REQUIRE(child_managers.size() == 1);
   CHECK(child_managers[0] == scene.get_manager<TransformManager>());
   CHECK(scene.get_node_managers(root_b).empty());
+}
+
+TEST_CASE("Scene: get_node_types lists every registered node type once") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+
+  CHECK(scene.get_node_types().empty());
+
+  scene.add_manager(std::make_unique<TransformManager>());
+  const std::string spatial_managers[] = {TransformManager::TYPE_ID};
+  const std::string missing_managers[] = {"missing_manager"};
+  scene.add_node_type("spatial", spatial_managers);
+  scene.add_node_type("empty", {});
+  scene.add_node_type("spatial", {});
+  scene.add_node_type("broken", missing_managers);
+  (void)scene.create_node(NodeID::INVALID, "unregistered");
+
+  std::vector<std::string_view> types = scene.get_node_types();
+  std::ranges::sort(types);
+  CHECK(types == std::vector<std::string_view>{"empty", "spatial"});
 }
 
 TEST_CASE("Scene: reparent_node moves subtrees, detaches to the root and rejects cycles") {
