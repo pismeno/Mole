@@ -15,8 +15,10 @@ target_sources(MoleUtils PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_write_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure_format.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/first_failure.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/result.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/first_failure.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure_format.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/string_hash.hpp

@@ -36,6 +36,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_context.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_session.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_scopes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/asset_type_name.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log.hpp
 
@@ -69,6 +70,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_scopes.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/reparent_node_command.hpp

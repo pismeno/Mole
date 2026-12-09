@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -12,10 +13,12 @@
 #include "editor/command_history.hpp"
 #include "editor/commands/destroy_node_command.hpp"
 #include "editor/commands/reparent_node_command.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
+#include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
 
@@ -31,18 +34,27 @@ SceneHierarchyPanel::SceneHierarchyPanel(const SceneContext& scene_context) :
 Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
   if (!scene->is_node_valid(selection->get_selected())) selection->clear();
 
-  Result<void> result = mole::ok();
-  if (ImGui::Begin("Scene Hierarchy")) {
+  FirstFailure failures;
+  ImGuiWindowScope window{"Scene Hierarchy"};
+  if (window) {
     for (NodeID root : scene->get_root_nodes()) {
-      auto r_node = render_hierarchy_node(root);
-      if (!r_node && result.is_ok()) result = std::move(r_node);
+      failures.keep(render_hierarchy_node(root));
     }
-    auto r_root_drop = render_root_drop_target();
-    if (!r_root_drop && result.is_ok()) result = std::move(r_root_drop);
+    failures.keep(render_root_drop_target());
   }
-  ImGui::End(); // always matched, even on failure
 
-  MOLE_TRY(std::move(result));
+  MOLE_TRY(std::move(failures).take());
+  return mole::ok();
+}
+
+Result<void> SceneHierarchyPanel::render_node_add_menu(NodeID parent_id) {
+  if (ImGuiMenuScope menu{"Add Child"}) {
+    for (std::string_view type : scene->get_node_types()) {
+      if (ImGui::MenuItem(std::string(type).c_str())) {
+        (void)scene->create_node(parent_id, type);
+      }
+    }
+  }
   return mole::ok();
 }
 
@@ -58,45 +70,36 @@ Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
   if (node_id == selection->get_selected()) flags |= ImGuiTreeNodeFlags_Selected;
 
-  bool open = ImGui::TreeNodeEx(label.c_str(), flags);
+  ImGuiTreeNodeScope tree_node(label.c_str(), flags);
   if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
     selection->select(node_id);
   }
 
   // Drag and drop must follow the tree node directly, they act on the last submitted item
-  if (ImGui::BeginDragDropSource()) {
+  if (ImGuiDragDropSourceScope source{}) {
     ImGui::SetDragDropPayload(NODE_PAYLOAD_TYPE, &node_id, sizeof(NodeID));
     ImGui::TextUnformatted(display_name.c_str());
-    ImGui::EndDragDropSource();
   }
-  Result<void> result = accept_node_drop(node_id);
+  FirstFailure failures;
+  failures.keep(accept_node_drop(node_id));
 
   if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) selection->select(node_id);
 
-  if (ImGui::BeginPopupContextItem()) {
-    if (ImGui::BeginMenu("Add Child")) {
-      ImGui::EndMenu();
-    }
+  if (ImGuiPopupContextItemScope popup{}) {
+    failures.keep(render_node_add_menu(node_id));
     ImGui::Separator();
-    if (ImGui::MenuItem("Delete")) {
-      auto r_destroy = destroy_node(node_id);
-      if (!r_destroy && result.is_ok()) result = std::move(r_destroy);
-    }
-    ImGui::EndPopup();
+    if (ImGui::MenuItem("Delete")) failures.keep(destroy_node(node_id));
   }
 
-  if (open) {
-    // The copied child list would still name the destroyed children, so skip them
+  if (tree_node) {
     if (scene->is_node_valid(node_id)) {
       for (NodeID child : children) {
-        auto r_child = render_hierarchy_node(child);
-        if (!r_child && result.is_ok()) result = std::move(r_child);
+        failures.keep(render_hierarchy_node(child));
       }
     }
-    ImGui::TreePop();
   }
 
-  MOLE_TRY(std::move(result));
+  MOLE_TRY(std::move(failures).take());
   return mole::ok();
 }
 
@@ -119,9 +122,8 @@ Result<void> SceneHierarchyPanel::render_root_drop_target() {
 }
 
 Result<void> SceneHierarchyPanel::accept_node_drop(NodeID new_parent_id) {
-  if (!ImGui::BeginDragDropTarget()) return mole::ok();
-
-  Result<void> result = mole::ok();
+  ImGuiDragDropTargetScope target;
+  if (!target) return mole::ok();
 
   // Peek first so invalid targets (self, descendants, current parent) are never highlighted
   const ImGuiPayload* payload = ImGui::GetDragDropPayload();
@@ -130,16 +132,14 @@ Result<void> SceneHierarchyPanel::accept_node_drop(NodeID new_parent_id) {
     std::memcpy(&dragged, payload->Data, sizeof(NodeID));
 
     if (can_reparent(dragged, new_parent_id) && ImGui::AcceptDragDropPayload(NODE_PAYLOAD_TYPE)) {
-      result = reparent_node(dragged, new_parent_id);
+      MOLE_TRY(reparent_node(dragged, new_parent_id));
 
       // Expand the target so the moved node stays visible; the target tree node is still the last item, and its open
       // state lives in the window storage under its item ID
-      if (result.is_ok() && new_parent_id.is_valid()) ImGui::GetStateStorage()->SetInt(ImGui::GetItemID(), 1);
+      if (new_parent_id.is_valid()) ImGui::GetStateStorage()->SetInt(ImGui::GetItemID(), 1);
     }
   }
 
-  ImGui::EndDragDropTarget(); // always matched, even on failure
-  MOLE_TRY(std::move(result));
   return mole::ok();
 }
 

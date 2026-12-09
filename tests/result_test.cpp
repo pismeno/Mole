@@ -9,6 +9,7 @@
 
 #include "utils/failure.hpp"
 #include "utils/failure_format.hpp"
+#include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 
 using namespace mole;
@@ -86,6 +87,13 @@ Result<void> fail_void() { return mole::fail("void boom"); }
 
 Result<void> try_void() {
   MOLE_TRY(fail_void(), "outer");
+  return mole::ok();
+}
+
+Result<void> aggregate_void() {
+  FirstFailure failures;
+  failures.keep(fail_void());
+  MOLE_TRY(std::move(failures).take(), "agg");
   return mole::ok();
 }
 
@@ -199,6 +207,39 @@ TEST_CASE("Result<void>") {
     CHECK(r.error() == "void boom");
     REQUIRE(r.failure().trace().size() == 2);
     CHECK(r.failure().trace()[1].context == "outer");
+  }
+}
+
+TEST_CASE("FirstFailure") {
+  SUBCASE("empty is ok") {
+    FirstFailure f;
+    CHECK(!f.has_failure());
+    CHECK(std::move(f).take().is_ok());
+  }
+
+  SUBCASE("keeps the first failure") {
+    FirstFailure f;
+    f.keep(mole::ok());
+    f.keep(mole::fail("first"));
+    f.keep(mole::fail("second"));
+    f.keep(mole::ok());
+    CHECK(f.has_failure());
+    Result<void> r = std::move(f).take();
+    REQUIRE(!r.is_ok());
+    CHECK(r.error() == "first");
+  }
+
+  SUBCASE("preserves the trace") {
+    FirstFailure f;
+    f.keep(try_void());
+    Result<void> r = std::move(f).take();
+    REQUIRE(!r.is_ok());
+    CHECK(r.failure().trace().size() == 2);
+
+    Result<void> r_agg = aggregate_void();
+    REQUIRE(!r_agg.is_ok());
+    REQUIRE(r_agg.failure().trace().size() == 2);
+    CHECK(r_agg.failure().trace().back().context == "agg");
   }
 }
 

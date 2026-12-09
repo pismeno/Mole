@@ -34,6 +34,7 @@ private:
   
   Result<void> render_hierarchy_node(NodeID node_id);
   Result<void> render_root_drop_target();
+  Result<void> render_node_add_menu(NodeID parent_id);
   Result<void> accept_node_drop(NodeID new_parent_id);
   [[nodiscard]] bool can_reparent(NodeID node_id, NodeID new_parent_id) const;
   Result<void> reparent_node(NodeID node_id, NodeID new_parent_id);

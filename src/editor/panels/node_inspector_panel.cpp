@@ -12,12 +12,14 @@
 #include "editor/commands/edit_node_manager_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/im_gui_reflector.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/inode_manager.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
+#include "utils/first_failure.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/result.hpp"
 #include "utils/uuid.hpp"
@@ -39,16 +41,15 @@ Result<void> NodeInspectorPanel::render(uint32_t dockspace_id) {
     clean_snapshots.clear();
   }
 
-  Result<void> result = mole::ok();
+  FirstFailure failures;
   NodeID selected = selection->get_selected();
-  if (ImGui::Begin("Node Inspector") && scene->is_node_valid(selected)) {
+  ImGuiWindowScope window{"Node Inspector"};
+  if (window && scene->is_node_valid(selected)) {
     for (INodeManager* manager : scene->get_node_managers(selected)) {
-      auto r_manager = render_manager(manager, selected);
-      if (!r_manager && result.is_ok()) result = std::move(r_manager);
+      failures.keep(render_manager(manager, selected));
     }
   }
-  ImGui::End();
-  MOLE_TRY(std::move(result));
+  MOLE_TRY(std::move(failures).take());
   return mole::ok();
 }
 
@@ -57,17 +58,12 @@ Result<void> NodeInspectorPanel::render_manager(INodeManager* manager, NodeID se
   const auto* entry = im_gui_binder->get_entry(type_id);
   if (!entry) return mole::ok();
 
-  ImGui::PushID(type_id.c_str());
-  bool open = ImGui::CollapsingHeader(type_id.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-  if (!open) {
-    ImGui::PopID();
-    return mole::ok();
-  }
+  ImGuiIdScope id_scope(type_id.c_str());
+  if (!ImGui::CollapsingHeader(type_id.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return mole::ok();
 
   nlohmann::json after;
   ImGuiReflector reflector(after);
   entry->reflect(manager, selected, reflector, *scene);
-  ImGui::PopID();
 
   MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(selected), "manager {}", type_id);
 

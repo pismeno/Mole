@@ -1,0 +1,82 @@
+#include "editor/im_gui_scopes.hpp"
+
+#include <imgui.h>
+
+namespace mole {
+
+ImGuiWindowScope::ImGuiWindowScope(const char* name, bool* p_open, int window_flags) :
+  open(ImGui::Begin(name, p_open, window_flags)) {}
+
+ImGuiWindowScope::~ImGuiWindowScope() {
+  ImGui::End(); // Begin is always matched, even when it returned false
+}
+
+ImGuiWindowScope::operator bool() const {
+  return open;
+}
+
+ImGuiTreeNodeScope::ImGuiTreeNodeScope(const char* label, int tree_node_flags) :
+  open(ImGui::TreeNodeEx(label, tree_node_flags)),
+  push_tree((tree_node_flags & ImGuiTreeNodeFlags_NoTreePushOnOpen) == 0) {}
+
+ImGuiTreeNodeScope::~ImGuiTreeNodeScope() {
+  if (open && push_tree) ImGui::TreePop();
+}
+
+ImGuiTreeNodeScope::operator bool() const {
+  return open;
+}
+
+ImGuiPopupContextItemScope::ImGuiPopupContextItemScope(const char* str_id, int popup_flags) :
+  open(ImGui::BeginPopupContextItem(str_id, popup_flags)) {}
+
+ImGuiPopupContextItemScope::~ImGuiPopupContextItemScope() {
+  if (open) ImGui::EndPopup();
+}
+
+ImGuiPopupContextItemScope::operator bool() const {
+  return open;
+}
+
+ImGuiMenuScope::ImGuiMenuScope(const char* label, bool enabled) :
+  open(ImGui::BeginMenu(label, enabled)) {}
+
+ImGuiMenuScope::~ImGuiMenuScope() {
+  if (open) ImGui::EndMenu();
+}
+
+ImGuiMenuScope::operator bool() const {
+  return open;
+}
+
+ImGuiDragDropSourceScope::ImGuiDragDropSourceScope(int drag_drop_flags) :
+  open(ImGui::BeginDragDropSource(drag_drop_flags)) {}
+
+ImGuiDragDropSourceScope::~ImGuiDragDropSourceScope() {
+  if (open) ImGui::EndDragDropSource();
+}
+
+ImGuiDragDropSourceScope::operator bool() const {
+  return open;
+}
+
+ImGuiDragDropTargetScope::ImGuiDragDropTargetScope() :
+  open(ImGui::BeginDragDropTarget()) {}
+
+ImGuiDragDropTargetScope::~ImGuiDragDropTargetScope() {
+  if (open) ImGui::EndDragDropTarget();
+}
+
+ImGuiDragDropTargetScope::operator bool() const {
+  return open;
+}
+
+ImGuiIdScope::ImGuiIdScope(const char* id) {
+  ImGui::PushID(id);
+}
+
+ImGuiIdScope::~ImGuiIdScope() {
+  ImGui::PopID();
+}
+
+} // mole
