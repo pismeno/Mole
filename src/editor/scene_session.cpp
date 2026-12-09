@@ -9,6 +9,7 @@
 #include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/ieditor_panel.hpp"
+#include "editor/node_operations.hpp"
 #include "editor/panels/game_viewport_panel.hpp"
 #include "editor/panels/node_inspector_panel.hpp"
 #include "editor/panels/scene_hierarchy_panel.hpp"
@@ -47,6 +48,10 @@ Result<void> SceneSession::init(const EditorContext& context, AssetHandle<SceneA
     .write_binder = write_binder.get()
   };
 
+  // NodeOperations only reads the context members set above
+  node_operations = std::make_unique<NodeOperations>(scene_context);
+  scene_context.node_operations = node_operations.get();
+
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
   panels.push_back(std::move(game_viewport_panel));
   panels.push_back(std::make_unique<SceneHierarchyPanel>(scene_context));
@@ -73,6 +78,9 @@ Result<void> SceneSession::handle_shortcuts() {
   }
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, flags)) {
     MOLE_TRY(command_history->redo(), "redo");
+  }
+  if (ImGui::Shortcut(ImGuiKey_Delete, ImGuiInputFlags_RouteGlobal) && scene->is_node_valid(selection->get_selected())) {
+    MOLE_TRY(node_operations->destroy(selection->get_selected()), "delete shortcut");
   }
 
   return mole::ok();

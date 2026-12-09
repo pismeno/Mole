@@ -14,6 +14,7 @@ namespace mole {
 
 class CommandHistory;
 class IEditorPanel;
+class NodeOperations;
 class Scene;
 class SceneSelection;
 struct EditorContext;
@@ -31,7 +32,7 @@ public:
   void end_frame();
 
   /**
-   * @brief Applies the undo (Ctrl+Z) and redo (Ctrl+Y) shortcuts to this scene's history.
+   * @brief Applies the undo (Ctrl+Z), redo (Ctrl+Y) and delete-selected-node (Delete) shortcuts to this scene.
    * Call inside an ImGui frame, before the scene panels render. A focused text field keeps the shortcuts for itself.
    */
   Result<void> handle_shortcuts();
@@ -50,6 +51,7 @@ private:
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder;
   std::unique_ptr<CommandHistory> command_history;
+  std::unique_ptr<NodeOperations> node_operations;
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 };

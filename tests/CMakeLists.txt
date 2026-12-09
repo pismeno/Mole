@@ -16,6 +16,7 @@ add_executable(MoleTests
         result_test.cpp
         logger_test.cpp
         editor_commands_test.cpp
+        node_operations_test.cpp
 )
 
 # Editor command code only depends on MoleCore, so it is compiled into the tests directly (no ImGui, no Vulkan)
@@ -23,9 +24,12 @@ set(MOLE_EDITOR_DIR ${CMAKE_SOURCE_DIR}/src/editor)
 target_sources(MoleTests
         PRIVATE
         ${MOLE_EDITOR_DIR}/command_history.cpp
+        ${MOLE_EDITOR_DIR}/node_operations.cpp
+        ${MOLE_EDITOR_DIR}/scene_selection.cpp
         ${MOLE_EDITOR_DIR}/commands/edit_node_manager_command.cpp
         ${MOLE_EDITOR_DIR}/commands/destroy_node_command.cpp
         ${MOLE_EDITOR_DIR}/commands/reparent_node_command.cpp
+        ${MOLE_EDITOR_DIR}/commands/create_node_command.cpp
 )
 
 target_include_directories(MoleTests

@@ -6,6 +6,7 @@
 namespace mole {
 
 class CommandHistory;
+class NodeOperations;
 class Scene;
 class SceneSelection;
 
@@ -22,6 +23,8 @@ struct SceneContext {
   /** @brief JSON binders shared by panels and the commands they push, so undo entries never outlive them. */
   const ManagerReflectorBinder<JsonReadReflector>* read_binder;
   const ManagerReflectorBinder<JsonWriteReflector>* write_binder;
+  /** @brief The only place scene panels and shortcuts mutate nodes (undoable, keeps the selection consistent). */
+  NodeOperations* node_operations;
 };
 
 } // mole

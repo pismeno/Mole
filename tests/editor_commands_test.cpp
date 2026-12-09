@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include "editor/command_history.hpp"
+#include "editor/commands/create_node_command.hpp"
 #include "editor/commands/destroy_node_command.hpp"
 #include "editor/commands/reparent_node_command.hpp"
 #include "node_system/engine_managers.hpp"
@@ -126,4 +127,79 @@ TEST_CASE("ReparentNodeCommand: undo and redo move the node between parents and 
 
   REQUIRE(history.redo().is_ok());
   CHECK(scene.get_nodes_parent(child) == NodeID::INVALID);
+}
+
+TEST_CASE("CreateNodeCommand: creates under the parent with the given UUID, undo removes it, redo recreates the same UUID") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  NodeID parent = scene.create_node(NodeID::INVALID, "node");
+  const UUID parent_uuid = uuid_of(scene, parent);
+  const UUID node_uuid = UUID::generate_v4();
+
+  CommandHistory history;
+  REQUIRE(history.push(std::make_unique<CreateNodeCommand>(&scene, node_uuid, parent_uuid, "node")).is_ok());
+  NodeID created = scene.get_node_by_uuid(node_uuid);
+  REQUIRE(created.is_valid());
+  CHECK(scene.get_nodes_parent(created) == parent);
+  CHECK(scene.get_node_type(created) == "node");
+
+  REQUIRE(history.undo().is_ok());
+  CHECK(scene.get_node_by_uuid(node_uuid) == NodeID::INVALID);
+  CHECK(scene.get_nodes_children(parent).empty());
+
+  REQUIRE(history.redo().is_ok());
+  NodeID recreated = scene.get_node_by_uuid(node_uuid);
+  REQUIRE(recreated.is_valid());
+  CHECK(scene.get_nodes_parent(recreated) == parent);
+}
+
+TEST_CASE("CreateNodeCommand: a nil parent creates a root node") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  const UUID node_uuid = UUID::generate_v4();
+
+  CommandHistory history;
+  REQUIRE(history.push(std::make_unique<CreateNodeCommand>(&scene, node_uuid, UUID{}, "node")).is_ok());
+  NodeID created = scene.get_node_by_uuid(node_uuid);
+  REQUIRE(created.is_valid());
+  CHECK(scene.get_nodes_parent(created) == NodeID::INVALID);
+}
+
+TEST_CASE("CreateNodeCommand: execute fails without being recorded") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  NodeID existing = scene.create_node(NodeID::INVALID, "node");
+  const UUID existing_uuid = uuid_of(scene, existing);
+  CommandHistory history;
+
+  SUBCASE("missing parent") {
+    const UUID node_uuid = UUID::generate_v4();
+    CHECK(!history.push(std::make_unique<CreateNodeCommand>(&scene, node_uuid, UUID::generate_v4(), "node")).is_ok());
+    CHECK(scene.get_node_by_uuid(node_uuid) == NodeID::INVALID);
+  }
+
+  SUBCASE("UUID already in use") {
+    CHECK(!history.push(std::make_unique<CreateNodeCommand>(&scene, existing_uuid, UUID{}, "node")).is_ok());
+  }
+
+  // Nothing was recorded, so undo is a no-op and the existing node survives
+  REQUIRE(history.undo().is_ok());
+  CHECK(scene.get_node_by_uuid(existing_uuid) == existing);
+  CHECK(scene.get_root_nodes().size() == 1);
+}
+
+TEST_CASE("CreateNodeCommand: undo fails when the node has children and leaves them alive") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  const UUID node_uuid = UUID::generate_v4();
+
+  CommandHistory history;
+  REQUIRE(history.push(std::make_unique<CreateNodeCommand>(&scene, node_uuid, UUID{}, "node")).is_ok());
+  NodeID created = scene.get_node_by_uuid(node_uuid);
+  NodeID child = scene.create_node(created, "node"); // outside the history, so the history is out of sync
+
+  CHECK(!history.undo().is_ok());
+  CHECK(scene.is_node_valid(created));
+  CHECK(scene.is_node_valid(child));
+  CHECK(scene.get_nodes_parent(child) == created);
 }

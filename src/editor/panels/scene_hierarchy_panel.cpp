@@ -3,17 +3,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include <imgui.h>
 
-#include "editor/command_history.hpp"
-#include "editor/commands/destroy_node_command.hpp"
-#include "editor/commands/reparent_node_command.hpp"
 #include "editor/im_gui_scopes.hpp"
+#include "editor/context_menus.hpp"
+#include "editor/node_operations.hpp"
 #include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/node_types.hpp"
@@ -27,12 +24,18 @@ namespace mole {
 SceneHierarchyPanel::SceneHierarchyPanel(const SceneContext& scene_context) :
   scene(scene_context.scene),
   selection(scene_context.selection),
-  command_history(scene_context.command_history),
-  read_binder(scene_context.read_binder),
-  write_binder(scene_context.write_binder) {}
+  node_operations(scene_context.node_operations) {}
 
 Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
   if (!scene->is_node_valid(selection->get_selected())) selection->clear();
+
+  // A new selection (e.g. a node just added under a collapsed parent) expands its ancestors once, so it is visible
+  if (selection->get_revision() != revealed_selection_revision) {
+    revealed_selection_revision = selection->get_revision();
+    for (NodeID ancestor = scene->get_nodes_parent(selection->get_selected()); ancestor.is_valid(); ancestor = scene->get_nodes_parent(ancestor)) {
+      reveal_ancestors.push_back(ancestor);
+    }
+  }
 
   FirstFailure failures;
   ImGuiWindowScope window{"Scene Hierarchy"};
@@ -40,21 +43,12 @@ Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
     for (NodeID root : scene->get_root_nodes()) {
       failures.keep(render_hierarchy_node(root));
     }
-    failures.keep(render_root_drop_target());
+    failures.keep(render_root_area());
   }
+
+  reveal_ancestors.clear();
 
   MOLE_TRY(std::move(failures).take());
-  return mole::ok();
-}
-
-Result<void> SceneHierarchyPanel::render_node_add_menu(NodeID parent_id) {
-  if (ImGuiMenuScope menu{"Add Child"}) {
-    for (std::string_view type : scene->get_node_types()) {
-      if (ImGui::MenuItem(std::string(type).c_str())) {
-        (void)scene->create_node(parent_id, type);
-      }
-    }
-  }
   return mole::ok();
 }
 
@@ -70,6 +64,10 @@ Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
   if (node_id == selection->get_selected()) flags |= ImGuiTreeNodeFlags_Selected;
 
+  if (std::ranges::find(reveal_ancestors, node_id) != reveal_ancestors.end()) ImGui::SetNextItemOpen(true);
+
+  // Not an if-scope: drag and drop and the context menu must also run for collapsed nodes, and TreePop must follow the
+  // children
   ImGuiTreeNodeScope tree_node(label.c_str(), flags);
   if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
     selection->select(node_id);
@@ -86,12 +84,11 @@ Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) selection->select(node_id);
 
   if (ImGuiPopupContextItemScope popup{}) {
-    failures.keep(render_node_add_menu(node_id));
-    ImGui::Separator();
-    if (ImGui::MenuItem("Delete")) failures.keep(destroy_node(node_id));
+    failures.keep(render_node_menu(*node_operations, *scene, node_id));
   }
 
   if (tree_node) {
+    // The copied child list would still name the destroyed children, so skip them
     if (scene->is_node_valid(node_id)) {
       for (NodeID child : children) {
         failures.keep(render_hierarchy_node(child));
@@ -103,21 +100,16 @@ Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   return mole::ok();
 }
 
-Result<void> SceneHierarchyPanel::destroy_node(NodeID node_id) {
-  MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(node_id));
-  MOLE_TRY(command_history->push(std::make_unique<DestroyNodeCommand>(scene, read_binder, write_binder, node_uuid)), "node {}", node_uuid.to_string());
-
-  // The selection may have been the node or one of its descendants; later panels this frame must not see it
-  if (!scene->is_node_valid(selection->get_selected())) selection->clear();
-  return mole::ok();
-}
-
-Result<void> SceneHierarchyPanel::render_root_drop_target() {
-  // The empty space below the tree; dropping a node there moves it to the scene root
+Result<void> SceneHierarchyPanel::render_root_area() {
+  // The empty space below the tree; dropping a node there moves it to the scene root, right-clicking adds a root node
   const ImVec2 available = ImGui::GetContentRegionAvail();
   const ImVec2 size((std::max)(available.x, 1.0f), (std::max)(available.y, ImGui::GetFrameHeight()));
-  ImGui::InvisibleButton("##hierarchy_root_drop_target", size);
+  ImGui::InvisibleButton("##hierarchy_root_area", size);
   MOLE_TRY(accept_node_drop(NodeID::INVALID));
+
+  if (ImGuiPopupContextItemScope popup{}) {
+    MOLE_TRY(render_node_menu(*node_operations, *scene, NodeID::INVALID));
+  }
   return mole::ok();
 }
 
@@ -131,8 +123,8 @@ Result<void> SceneHierarchyPanel::accept_node_drop(NodeID new_parent_id) {
     NodeID dragged = NodeID::INVALID;
     std::memcpy(&dragged, payload->Data, sizeof(NodeID));
 
-    if (can_reparent(dragged, new_parent_id) && ImGui::AcceptDragDropPayload(NODE_PAYLOAD_TYPE)) {
-      MOLE_TRY(reparent_node(dragged, new_parent_id));
+    if (node_operations->can_reparent(dragged, new_parent_id) && ImGui::AcceptDragDropPayload(NODE_PAYLOAD_TYPE)) {
+      MOLE_TRY(node_operations->reparent(dragged, new_parent_id));
 
       // Expand the target so the moved node stays visible; the target tree node is still the last item, and its open
       // state lives in the window storage under its item ID
@@ -140,30 +132,6 @@ Result<void> SceneHierarchyPanel::accept_node_drop(NodeID new_parent_id) {
     }
   }
 
-  return mole::ok();
-}
-
-bool SceneHierarchyPanel::can_reparent(NodeID node_id, NodeID new_parent_id) const {
-  if (!scene->is_node_valid(node_id) || node_id == new_parent_id) return false;
-  if (scene->get_nodes_parent(node_id) == new_parent_id) return false;
-  if (new_parent_id == NodeID::INVALID) return true;
-  return scene->is_node_valid(new_parent_id) && !scene->is_ancestor_of(node_id, new_parent_id);
-}
-
-Result<void> SceneHierarchyPanel::reparent_node(NodeID node_id, NodeID new_parent_id) {
-  MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(node_id));
-  const NodeID old_parent_id = scene->get_nodes_parent(node_id);
-
-  UUID old_parent_uuid{}; // nil = scene root
-  if (old_parent_id.is_valid()) {
-    MOLE_TRY_ASSIGN(old_parent_uuid, scene->get_uuid(old_parent_id), "old parent of node {}", node_uuid.to_string());
-  }
-  UUID new_parent_uuid{};
-  if (new_parent_id.is_valid()) {
-    MOLE_TRY_ASSIGN(new_parent_uuid, scene->get_uuid(new_parent_id), "new parent of node {}", node_uuid.to_string());
-  }
-
-  MOLE_TRY(command_history->push(std::make_unique<ReparentNodeCommand>(scene, node_uuid, old_parent_uuid, new_parent_uuid)), "node {}", node_uuid.to_string());
   return mole::ok();
 }
 
