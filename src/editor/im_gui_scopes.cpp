@@ -4,14 +4,14 @@
 
 namespace mole {
 
-ImGuiWindowScope::ImGuiWindowScope(const char* name, bool* p_open, int window_flags) :
+ImGuiPanelScope::ImGuiPanelScope(const char* name, bool* p_open, int window_flags) :
   open(ImGui::Begin(name, p_open, window_flags)) {}
 
-ImGuiWindowScope::~ImGuiWindowScope() {
+ImGuiPanelScope::~ImGuiPanelScope() {
   ImGui::End(); // Begin is always matched, even when it returned false
 }
 
-ImGuiWindowScope::operator bool() const {
+ImGuiPanelScope::operator bool() const {
   return open;
 }
 

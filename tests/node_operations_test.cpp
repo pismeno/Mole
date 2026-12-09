@@ -29,9 +29,9 @@ struct Fixture {
     .scene = &scene,
     .selection = &selection,
     .command_history = &history,
+    .node_operations = nullptr,
     .read_binder = read_binder.get(),
-    .write_binder = write_binder.get(),
-    .node_operations = nullptr
+    .write_binder = write_binder.get()
   };
   NodeOperations operations{context};
 };

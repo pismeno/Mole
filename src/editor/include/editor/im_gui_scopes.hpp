@@ -13,14 +13,14 @@
 namespace mole {
 
 /** @brief ImGui::Begin / ImGui::End. End() is always called; operator bool is Begin's return (window not collapsed). */
-class [[nodiscard]] ImGuiWindowScope {
+class [[nodiscard]] ImGuiPanelScope {
 public:
   /** @param window_flags ImGuiWindowFlags */
-  explicit ImGuiWindowScope(const char* name, bool* p_open = nullptr, int window_flags = 0);
-  ~ImGuiWindowScope();
+  explicit ImGuiPanelScope(const char* name, bool* p_open = nullptr, int window_flags = 0);
+  ~ImGuiPanelScope();
 
-  ImGuiWindowScope(const ImGuiWindowScope&) = delete;
-  ImGuiWindowScope& operator=(const ImGuiWindowScope&) = delete;
+  ImGuiPanelScope(const ImGuiPanelScope&) = delete;
+  ImGuiPanelScope& operator=(const ImGuiPanelScope&) = delete;
 
   explicit operator bool() const;
 

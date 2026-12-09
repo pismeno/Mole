@@ -43,7 +43,7 @@ Result<void> NodeInspectorPanel::render(uint32_t dockspace_id) {
 
   FirstFailure failures;
   NodeID selected = selection->get_selected();
-  ImGuiWindowScope window{"Node Inspector"};
+  ImGuiPanelScope window{"Node Inspector"};
   if (window && scene->is_node_valid(selected)) {
     for (INodeManager* manager : scene->get_node_managers(selected)) {
       failures.keep(render_manager(manager, selected));
