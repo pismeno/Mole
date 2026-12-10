@@ -33,5 +33,13 @@ Result<void> CommandHistory::redo() {
 
   return mole::ok();
 }
+
+bool CommandHistory::can_undo() const {
+  return !undo_stack.empty();
+}
+
+bool CommandHistory::can_redo() const {
+  return !redo_stack.empty();
+}
   
 } // mole

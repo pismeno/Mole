@@ -5,6 +5,7 @@
 #include <thread>
 #include <utility>
 
+#include "editor/actions/action_registry.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/editor_log.hpp"
 #include "editor/editor_log_sink.hpp"
@@ -161,6 +162,9 @@ Result<void> Editor::init_editor_context() {
 
   process_orchestrator = std::make_unique<ProcessOrchestrator>(context);
   context.process_orchestrator = process_orchestrator.get();
+
+  MOLE_TRY_ASSIGN(action_registry, ActionRegistry::create());
+  context.action_registry = action_registry.get();
 
   ImGuiBridgeOptions bridge_options{
     .renderer_type = ERendererType::Vulkan,

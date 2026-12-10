@@ -7,6 +7,7 @@ struct RenderingContext;
 struct OSContext;
 struct ResourcesContext;
 
+class ActionRegistry;
 class EditorLog;
 class ProcessOrchestrator;
 class IImGuiBridge;
@@ -23,6 +24,7 @@ struct EditorContext {
   ProcessOrchestrator* process_orchestrator;
   IImGuiBridge* im_gui_bridge;
   EditorLog* editor_log;
+  ActionRegistry* action_registry;
 };
 
 } // mole

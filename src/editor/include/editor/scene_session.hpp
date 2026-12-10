@@ -12,6 +12,7 @@
 
 namespace mole {
 
+class ActionRegistry;
 class CommandHistory;
 class IEditorPanel;
 class NodeOperations;
@@ -32,7 +33,7 @@ public:
   void end_frame();
 
   /**
-   * @brief Applies the undo (Ctrl+Z), redo (Ctrl+Y) and delete-selected-node (Delete) shortcuts to this scene.
+   * @brief Runs the undo (Ctrl+Z), redo (Ctrl+Y) and delete-selected-node (Delete) actions through the ActionRegistry.
    * Call inside an ImGui frame, before the scene panels render. A focused text field keeps the shortcuts for itself.
    */
   Result<void> handle_shortcuts();
@@ -54,6 +55,8 @@ private:
   std::unique_ptr<NodeOperations> node_operations;
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
+
+  ActionRegistry* action_registry;
 };
 
 } // mole

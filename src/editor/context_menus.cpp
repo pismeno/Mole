@@ -5,28 +5,47 @@
 
 #include <imgui.h>
 
+#include "editor/actions/action.hpp"
+#include "editor/actions/action_registry.hpp"
+#include "editor/actions/node_actions.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/node_operations.hpp"
+#include "editor/scene_context.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
-Result<void> render_node_menu(NodeOperations& node_operations, const Scene& scene, NodeID target) {
+namespace {
+
+/** @brief A menu item for one action: labelled by the action, greyed out while it is disabled. */
+Result<void> render_action_menu_item(const ActionRegistry& action_registry, std::string_view action_id, const ActionContext& action_context) {
+  MOLE_TRY_ASSIGN(const Action& action, action_registry.find(action_id));
+  if (ImGui::MenuItem(std::string(action.label).c_str(), nullptr, false, action.enabled(action_context))) {
+    MOLE_TRY(action_registry.run_action(action_id, action_context));
+  }
+  return mole::ok();
+}
+
+} // anonymous
+
+Result<void> render_node_menu(const ActionRegistry& action_registry, const SceneContext& scene_context, NodeID target) {
   if (ImGuiMenuScope menu{target.is_valid() ? "Add Child" : "Add Node"}) {
-    for (std::string_view type : scene.get_node_types()) {
+    for (std::string_view type : scene_context.scene->get_node_types()) {
       if (ImGui::MenuItem(std::string(type).c_str())) {
-        MOLE_TRY(node_operations.create_child(target, type));
+        MOLE_TRY(scene_context.node_operations->create_child(target, type));
       }
     }
   }
 
   if (target.is_valid()) {
+    ActionContext action_context{
+      .scene = scene_context,
+      .node = target
+    };
     ImGui::Separator();
-    if (ImGui::MenuItem("Delete")) {
-      MOLE_TRY(node_operations.destroy(target));
-    }
+    MOLE_TRY(render_action_menu_item(action_registry, NODE_DELETE, action_context));
   }
 
   return mole::ok();
