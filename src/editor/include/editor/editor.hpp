@@ -57,8 +57,10 @@ private:
   Result<void> init_node_system_context();
   Result<void> init_editor_context();
 
+  void apply_im_gui_styles();
+  
   Result<void> load_workspace();
-
+  
   EditorContext context;
   OSContext os_context;
   ResourcesContext resources_context;

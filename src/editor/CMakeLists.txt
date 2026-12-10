@@ -47,6 +47,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/editor_styles.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/project.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/asset_tree.cpp
@@ -133,20 +134,24 @@ if(APPLE)
     )
 endif()
 
-# Runtime files the editor loads from exe:// (d_imgui.ini, tools/*.py), re-copied whenever they change
-file(GLOB_RECURSE EDITOR_TOOL_SCRIPTS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tools/*.py)
-set(EDITOR_RUNTIME_FILES d_imgui.ini ${EDITOR_TOOL_SCRIPTS})
-
 set(EDITOR_RUNTIME_OUTPUTS)
-foreach(file ${EDITOR_RUNTIME_FILES})
-    add_custom_command(
-            OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${file}
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/${file} ${CMAKE_CURRENT_BINARY_DIR}/${file}
-            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${file}
-            COMMENT "Copying ${file}"
-    )
-    list(APPEND EDITOR_RUNTIME_OUTPUTS ${CMAKE_CURRENT_BINARY_DIR}/${file})
-endforeach()
+
+function(add_editor_runtime_files source_root exe_dir)
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS RELATIVE ${source_root} ${ARGN})
+    foreach(file ${files})
+        add_custom_command(
+                OUTPUT ${exe_dir}/${file}
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${source_root}/${file} ${exe_dir}/${file}
+                DEPENDS ${source_root}/${file}
+                COMMENT "Copying ${file}"
+        )
+        list(APPEND EDITOR_RUNTIME_OUTPUTS ${exe_dir}/${file})
+    endforeach()
+    set(EDITOR_RUNTIME_OUTPUTS ${EDITOR_RUNTIME_OUTPUTS} PARENT_SCOPE)
+endfunction()
+
+add_editor_runtime_files(${CMAKE_SOURCE_DIR}/engine_data ${CMAKE_CURRENT_BINARY_DIR}/engine_data ${CMAKE_SOURCE_DIR}/engine_data/*)
+add_editor_runtime_files(${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tools/*.py)
 
 add_custom_target(MoleEditorRuntimeFiles DEPENDS ${EDITOR_RUNTIME_OUTPUTS})
 add_dependencies(MoleEditor MoleEditorRuntimeFiles)

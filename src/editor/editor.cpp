@@ -58,6 +58,7 @@ Result<std::unique_ptr<Editor>> Editor::create() {
 
   editor->scene_factory->register_managers<EngineManagers>();
 
+  editor->apply_im_gui_styles();
   MOLE_TRY(editor->load_workspace());
 
   return editor;

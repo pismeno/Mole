@@ -55,6 +55,26 @@ int create_vk_surface(ImGuiViewport* viewport, ImU64 vk_instance, const void* vk
 
 namespace mole {
 
+namespace {
+
+void load_font(IFileSystem* file_system, ImGuiIO& io) {
+  ImFontConfig font_cfg;
+  font_cfg.OversampleH = 3;
+  font_cfg.OversampleV = 2;
+  font_cfg.PixelSnapH  = true;
+
+  auto r_resolve_ttf = file_system->resolve("editor://font.ttf");
+  assert(r_resolve_ttf);
+  std::filesystem::path ttf_path = std::move(r_resolve_ttf.value());
+  
+  ImFont* font = io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(ttf_path.u8string().c_str()), 15.5f, &font_cfg);
+  if (!font) {
+    io.Fonts->AddFontDefault();
+  }
+}
+  
+} // namespace
+
 Win32VulkanImGuiBridge::Win32VulkanImGuiBridge(const EditorContext& context, void* window_handle, PresenterID presenter) : 
   renderer(context.rendering_context->renderer),
   window_handle(window_handle),
@@ -89,10 +109,12 @@ Result<void> Win32VulkanImGuiBridge::init(IFileSystem* file_system) {
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   io.IniFilename = nullptr;
   
-  auto r_resolve_ini = file_system->resolve("exe://d_imgui.ini");
+  auto r_resolve_ini = file_system->resolve("editor://d_imgui.ini");
   assert(r_resolve_ini);
   std::filesystem::path ini_path = std::move(r_resolve_ini.value());
   ImGui::LoadIniSettingsFromDisk(reinterpret_cast<const char*>(ini_path.u8string().c_str()));
+  
+  load_font(file_system, io);
 
   ImGui::StyleColorsDark();
 
