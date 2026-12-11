@@ -1,5 +1,6 @@
 #include "editor/states/workspace_state.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -24,12 +25,9 @@
 #include "osal/ifile_system.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"
-#include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
-#include "resources/asset_types.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/result.hpp"
-#include "utils/uuid.hpp"
 
 namespace mole {
 
@@ -66,16 +64,16 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   context.process_orchestrator->flush_and_wait(); // wait for asset sync before continuing
   MOLE_TRY(state->project_assets->rebuild_asset_tree());
 
-  MOLE_TRY_ASSIGN(UUID scene_defs_uuid, state->project_assets->resolve("scene_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
-  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> scene_defs, state->asset_manager->acquire<TextAsset>(scene_defs_uuid), "scene definitions {}", "scene_definitions.json");
+  // The definitions live in the project root (next to mole_project.json), outside the asset pipeline.
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> scene_defs, file_system->read_bytes("project://scene_definitions.json"), "scene definitions");
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> node_defs, file_system->read_bytes("project://node_definitions.json"), "node definitions");
 
-  MOLE_TRY_ASSIGN(UUID node_defs_uuid, state->project_assets->resolve("node_definitions.json", EAssetType::Text)); // TODO remove ties to workspace/project
-  MOLE_TRY_ASSIGN(AssetHandle<TextAsset> node_defs, state->asset_manager->acquire<TextAsset>(node_defs_uuid), "node definitions {}", "node_definitions.json");
+  const std::string_view scene_defs_text(reinterpret_cast<const char*>(scene_defs.data()), scene_defs.size());
+  const std::string_view node_defs_text(reinterpret_cast<const char*>(node_defs.data()), node_defs.size());
+  MOLE_TRY(context.node_system_context->scene_factory->load_scene_definitions_from(scene_defs_text), "scene definitions {}", "project://scene_definitions.json");
+  MOLE_TRY(context.node_system_context->scene_factory->load_node_definitions_from(node_defs_text), "node definitions {}", "project://node_definitions.json");
 
-  MOLE_TRY(context.node_system_context->scene_factory->load_scene_definitions_from(scene_defs->as_string_view()), "scene definitions {}", "scene_definitions.json");
-  MOLE_TRY(context.node_system_context->scene_factory->load_node_definitions_from(node_defs->as_string_view()), "node definitions {}", "node_definitions.json");
-
-  MOLE_TRY_ASSIGN(state->scene_session, state->create_scene_session("scene.scene.json")); // TODO get current scene from some project_manifest.json
+  MOLE_TRY_ASSIGN(state->scene_session, state->create_scene_session(state->project->get_bootstrap_scene_asset_path()));
   MOLE_TRY(state->create_panels());
 
   return std::move(state);

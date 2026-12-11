@@ -181,12 +181,7 @@ Result<void> Editor::init_editor_context() {
 Result<void> Editor::load_workspace() {
   logger->info("Loading workspace...");
 
-  ProjectOptions project_options = {
-    .name = "test_project", 
-    .location = "test_project"
-  };
-
-  MOLE_TRY_ASSIGN(auto project, Project::create(project_options));
+  MOLE_TRY_ASSIGN(auto project, Project::load("test_project"));
   MOLE_TRY_ASSIGN(state, WorkspaceState::create(std::move(project), context));
 
   return mole::ok();

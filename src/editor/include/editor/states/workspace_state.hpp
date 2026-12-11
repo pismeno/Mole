@@ -38,7 +38,6 @@ public:
   void request_scene_load(std::string path);
 
   static Result<std::unique_ptr<WorkspaceState>> create(std::unique_ptr<Project> project, const EditorContext& context);
-
 private:
   explicit WorkspaceState(const EditorContext& context);
 
