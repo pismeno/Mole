@@ -11,9 +11,11 @@ Mole engine is still in early development, however these are some of the already
 - Material and Asset hot-reloading
 - Scene serde
 - Editor (ImGui):
+  - Project selection
   - Scene Graph
   - Node Inspector
   - Asset Browser
+  - Logs
 
 # Code Examples:
 - [scene.hpp](src/core/node_system/include/node_system/scene.hpp), [scene.cpp](src/core/node_system/scene.cpp)
