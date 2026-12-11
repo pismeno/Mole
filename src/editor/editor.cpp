@@ -9,11 +9,10 @@
 #include "editor/editor_context.hpp"
 #include "editor/editor_log.hpp"
 #include "editor/editor_log_sink.hpp"
+#include "editor/ifile_dialogs.hpp"
 #include "editor/iim_gui_bridge.hpp"
 #include "editor/process_orchestrator.hpp"
-#include "editor/project.hpp"
-#include "editor/project_assets.hpp"
-#include "editor/states/workspace_state.hpp"
+#include "editor/states/project_selection_state.hpp"
 #include "editor/subprocess.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/node_system_context.hpp"
@@ -59,7 +58,7 @@ Result<std::unique_ptr<Editor>> Editor::create() {
   editor->scene_factory->register_managers<EngineManagers>();
 
   editor->apply_im_gui_styles();
-  MOLE_TRY(editor->load_workspace());
+  editor->state = std::make_unique<ProjectSelectionState>(editor->context);
 
   return editor;
 }
@@ -167,6 +166,9 @@ Result<void> Editor::init_editor_context() {
   MOLE_TRY_ASSIGN(action_registry, ActionRegistry::create());
   context.action_registry = action_registry.get();
 
+  MOLE_TRY_ASSIGN(file_dialogs, IFileDialogs::create(*window));
+  context.file_dialogs = file_dialogs.get();
+
   ImGuiBridgeOptions bridge_options{
     .renderer_type = ERendererType::Vulkan,
     .native_window_handle = window->get_native_handle(),
@@ -174,15 +176,6 @@ Result<void> Editor::init_editor_context() {
   };
   MOLE_TRY_ASSIGN(im_gui_bridge, IImGuiBridge::create(bridge_options, context));
   context.im_gui_bridge = im_gui_bridge.get();
-
-  return mole::ok();
-}
-
-Result<void> Editor::load_workspace() {
-  logger->info("Loading workspace...");
-
-  MOLE_TRY_ASSIGN(auto project, Project::load("test_project"));
-  MOLE_TRY_ASSIGN(state, WorkspaceState::create(std::move(project), context));
 
   return mole::ok();
 }
@@ -222,6 +215,10 @@ Result<void> Editor::run() {
 
     state->end_frame();
     inputs.end_frame();
+
+    if (std::unique_ptr<IEditorState> next_state = state->take_next_state()) {
+      state = std::move(next_state);
+    }
   }
 
   return mole::ok();

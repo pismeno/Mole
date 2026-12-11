@@ -30,6 +30,7 @@ public:
   void update() override;
   Result<void> render() override;
   void end_frame() override;
+  [[nodiscard]] std::unique_ptr<IEditorState> take_next_state() override;
 
   const Project& get_project() const;
   const ProjectAssets& get_project_assets() const;

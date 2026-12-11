@@ -119,6 +119,8 @@ void WorkspaceState::end_frame() {
   scene_session->end_frame();
 }
 
+std::unique_ptr<IEditorState> WorkspaceState::take_next_state() { return nullptr; }
+
 Result<void> WorkspaceState::render() {
   auto dockspace_id = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
 

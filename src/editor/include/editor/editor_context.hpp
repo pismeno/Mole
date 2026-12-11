@@ -10,6 +10,7 @@ struct ResourcesContext;
 class ActionRegistry;
 class EditorLog;
 class ProcessOrchestrator;
+class IFileDialogs;
 class IImGuiBridge;
 
 /**
@@ -25,6 +26,7 @@ struct EditorContext {
   IImGuiBridge* im_gui_bridge;
   EditorLog* editor_log;
   ActionRegistry* action_registry;
+  IFileDialogs* file_dialogs;
 };
 
 } // mole

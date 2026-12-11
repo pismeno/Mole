@@ -20,6 +20,7 @@ class AssetManager;
 class BindlessTextureRegistry;
 class EditorLog;
 class IEditorState;
+class IFileDialogs;
 class IFileSystem;
 class IImGuiBridge;
 class IRenderer;
@@ -58,9 +59,7 @@ private:
   Result<void> init_editor_context();
 
   void apply_im_gui_styles();
-  
-  Result<void> load_workspace();
-  
+
   EditorContext context;
   OSContext os_context;
   ResourcesContext resources_context;
@@ -78,6 +77,7 @@ private:
   std::unique_ptr<MaterialPacker> material_packer;
   std::unique_ptr<PackedMaterialCache> packed_material_cache;
   std::unique_ptr<IWindow> window;
+  std::unique_ptr<IFileDialogs> file_dialogs;
   std::unique_ptr<IRenderer> renderer;
   std::unique_ptr<SceneFactory> scene_factory;
   std::unique_ptr<RenderGatherer> render_gatherer;
