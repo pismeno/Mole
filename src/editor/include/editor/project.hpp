@@ -31,7 +31,8 @@ class Project {
   /**
    * @brief Creates a new project in an empty directory (created, with any missing parents, if it doesn't exist yet):
    * writes mole_project.json, creates assets/ and cache/,
-   * copies the default node/scene definitions from editor:// into the project root.
+   * copies the default node/scene definitions from editor:// into the project root, and copies the default scene
+   * (editor://scene.scene.json) into assets/ as the bootstrap scene.
    */
   static Result<std::unique_ptr<Project>> create(const ProjectOptions& options, IFileSystem* file_system);
 

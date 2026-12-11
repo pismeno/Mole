@@ -27,6 +27,7 @@ constexpr const char* NODE_DEFINITIONS_FILE = "node_definitions.json";
 constexpr const char* SCENE_DEFINITIONS_FILE = "scene_definitions.json";
 constexpr const char* ASSETS_DIR = "assets";
 constexpr const char* CACHE_DIR = "cache";
+constexpr const char* DEFAULT_SCENE_FILE = "scene.scene.json"; // copied into assets/ of a new project and set as its bootstrap scene
 
 Failure fs_fail(std::string_view what, const std::filesystem::path& path, const std::error_code& ec, std::source_location loc = std::source_location::current()) {
   return mole::fail(std::format("{} {}: {}", what, path.string(), ec.message()), loc);
@@ -102,6 +103,7 @@ Result<std::unique_ptr<Project>> Project::create(const ProjectOptions& options, 
   // not created at all).
   MOLE_TRY_ASSIGN(std::vector<uint8_t> node_definitions, file_system->read_bytes("editor://node_definitions.json"), "default node definitions");
   MOLE_TRY_ASSIGN(std::vector<uint8_t> scene_definitions, file_system->read_bytes("editor://scene_definitions.json"), "default scene definitions");
+  MOLE_TRY_ASSIGN(std::vector<uint8_t> default_scene, file_system->read_bytes(std::format("editor://{}", DEFAULT_SCENE_FILE)), "default scene");
 
   const std::filesystem::path assets_path = location / ASSETS_DIR;
   const std::filesystem::path cache_path = location / CACHE_DIR;
@@ -119,12 +121,16 @@ Result<std::unique_ptr<Project>> Project::create(const ProjectOptions& options, 
   MOLE_TRY(write_file(location / NODE_DEFINITIONS_FILE, node_definitions_text), "{}", NODE_DEFINITIONS_FILE);
   MOLE_TRY(write_file(location / SCENE_DEFINITIONS_FILE, scene_definitions_text), "{}", SCENE_DEFINITIONS_FILE);
 
+  // Only the source file is written: its .meta and cooked asset are made by the asset sync when the workspace opens.
+  const std::string_view default_scene_text(reinterpret_cast<const char*>(default_scene.data()), default_scene.size());
+  MOLE_TRY(write_file(assets_path / DEFAULT_SCENE_FILE, default_scene_text), "{}", DEFAULT_SCENE_FILE);
+
   nlohmann::json manifest = nlohmann::json::object();
   manifest["name"] = options.name;
-  manifest["bootstrap_scene"] = "";
+  manifest["bootstrap_scene"] = DEFAULT_SCENE_FILE;
   MOLE_TRY(write_file(location / MANIFEST_FILE, manifest.dump(2, ' ', false, nlohmann::json::error_handler_t::replace)));
 
-  return std::unique_ptr<Project>(new Project(options.name, location, ""));
+  return std::unique_ptr<Project>(new Project(options.name, location, DEFAULT_SCENE_FILE));
 }
 
 Result<std::unique_ptr<Project>> Project::load(std::filesystem::path location) {
