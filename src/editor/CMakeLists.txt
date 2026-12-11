@@ -35,6 +35,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_context.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_session.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_document.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/node_operations.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_scopes.hpp
@@ -45,6 +46,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/action_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_styles.cpp
@@ -60,11 +62,13 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_session.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scene_document.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_operations.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/context_menus.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/action_registry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp

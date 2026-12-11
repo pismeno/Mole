@@ -6,6 +6,7 @@
 #include "editor/actions/action_registry.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
+#include "editor/actions/scene_actions.hpp"
 #include "editor/command_history.hpp"
 #include "editor/node_operations.hpp"
 #include "editor/scene_context.hpp"
@@ -52,7 +53,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -62,7 +63,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
 TEST_CASE("ActionRegistry: unknown ids") {
   Fixture f;
   ActionContext action_context{
-    .scene = f.context
+    .scene_context = f.context
   };
 
   CHECK(!f.registry->find("no.such.action").is_ok());
@@ -78,7 +79,7 @@ TEST_CASE("ActionRegistry: node.delete") {
 
   SUBCASE("is disabled without a valid target and does nothing") {
     ActionContext action_context{
-      .scene = f.context
+      .scene_context = f.context
     };
     CHECK(!f.registry->is_action_enabled(NODE_DELETE, action_context));
     REQUIRE(f.registry->run_action(NODE_DELETE, action_context).is_ok());
@@ -88,7 +89,7 @@ TEST_CASE("ActionRegistry: node.delete") {
 
   SUBCASE("destroys the target through NodeOperations and is undoable") {
     ActionContext action_context{
-      .scene = f.context,
+      .scene_context = f.context,
       .node = parent
     };
     CHECK(f.registry->is_action_enabled(NODE_DELETE, action_context));
@@ -108,7 +109,7 @@ TEST_CASE("ActionRegistry: node.delete") {
 TEST_CASE("ActionRegistry: edit.undo and edit.redo follow the command history") {
   Fixture f;
   ActionContext action_context{
-    .scene = f.context
+    .scene_context = f.context
   };
   CHECK(!f.registry->is_action_enabled(EDIT_UNDO, action_context));
   CHECK(!f.registry->is_action_enabled(EDIT_REDO, action_context));

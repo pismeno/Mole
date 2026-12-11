@@ -10,6 +10,7 @@
 #include "editor/actions/action_registry.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
+#include "editor/actions/scene_actions.hpp"
 #include "editor/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/ieditor_panel.hpp"
@@ -17,11 +18,11 @@
 #include "editor/panels/game_viewport_panel.hpp"
 #include "editor/panels/node_inspector_panel.hpp"
 #include "editor/panels/scene_hierarchy_panel.hpp"
+#include "editor/project_assets.hpp"
+#include "editor/scene_document.hpp"
 #include "editor/scene_selection.hpp"
-#include "node_system/manager_reflector_binder.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
-#include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "utils/result.hpp"
 
@@ -29,31 +30,32 @@ namespace mole {
 
 SceneSession::~SceneSession() = default;
 
-Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, AssetHandle<SceneAsset> scene_asset) {
+Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
   std::unique_ptr<SceneSession> session(new SceneSession());
-  MOLE_TRY(session->init(context, std::move(scene_asset)));
+  MOLE_TRY(session->init(context, project_assets, std::move(scene_asset_path)));
   return std::move(session);
 }
 
-Result<void> SceneSession::init(const EditorContext& context, AssetHandle<SceneAsset> scene_asset) {
+Result<void> SceneSession::init(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
   const NodeSystemContext& node_system_context = *context.node_system_context;
   action_registry = context.action_registry;
 
-  MOLE_TRY_ASSIGN(scene, node_system_context.scene_factory->instantiate_scene(std::move(scene_asset)));
+  // The document owns the scene, so it comes first: everything below captures scene_context.scene
+  MOLE_TRY_ASSIGN(scene_document, SceneDocument::create(context, std::move(scene_asset_path), project_assets));
   selection = std::make_unique<SceneSelection>();
   read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
   write_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonWriteReflector>();
   command_history = std::make_unique<CommandHistory>();
 
   scene_context = SceneContext{
-    .scene = scene.get(),
+    .scene = &scene_document->get_scene(),
+    .scene_document = scene_document.get(),
     .selection = selection.get(),
     .command_history = command_history.get(),
     .read_binder = read_binder.get(),
     .write_binder = write_binder.get()
   };
 
-  // NodeOperations only reads the context members set above
   node_operations = std::make_unique<NodeOperations>(scene_context);
   scene_context.node_operations = node_operations.get();
 
@@ -66,11 +68,11 @@ Result<void> SceneSession::init(const EditorContext& context, AssetHandle<SceneA
 }
 
 void SceneSession::update() {
-  scene->update();
+  scene_document->get_scene().update();
 }
 
 void SceneSession::end_frame() {
-  scene->end_frame();
+  scene_document->get_scene().end_frame();
 }
 
 Result<void> SceneSession::handle_shortcuts() {
@@ -78,7 +80,7 @@ Result<void> SceneSession::handle_shortcuts() {
   if (ImGui::IsAnyItemActive()) return mole::ok();
 
   ActionContext action_context{
-    .scene = scene_context,
+    .scene_context = scene_context,
     .node = selection->get_selected()
   };
 
@@ -92,6 +94,9 @@ Result<void> SceneSession::handle_shortcuts() {
   }
   if (ImGui::Shortcut(ImGuiKey_Delete, ImGuiInputFlags_RouteGlobal)) {
     MOLE_TRY(action_registry->run_action(NODE_DELETE, action_context), "Delete shortcut");
+  }
+  if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, flags)) {
+    MOLE_TRY(action_registry->run_action(SCENE_SAVE, action_context), "Save shortcut");
   }
 
   return mole::ok();

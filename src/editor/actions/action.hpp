@@ -14,7 +14,7 @@ struct SceneContext;
  * Target fields default to "none"; actions read only the fields they need.
  */
 struct ActionContext {
-  const SceneContext& scene;
+  const SceneContext& scene_context;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
   NodeID node = NodeID::INVALID;
 };

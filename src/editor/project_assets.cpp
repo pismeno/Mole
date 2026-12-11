@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
@@ -30,6 +32,21 @@ constexpr std::string_view ASSETS_ROOT = "project://assets/";
 
 std::string to_asset_path(std::string_view path) {
   return std::string(ASSETS_ROOT).append(path);
+}
+
+/** @brief to_asset_path for paths from callers: rejects empty, .meta, absolute/virtual paths and any ".." element. */
+Result<std::string> to_checked_asset_path(std::string_view path) {
+  if (path.empty()) return mole::fail("Asset path is empty");
+  if (path.ends_with(".meta")) return mole::fail(std::format("Asset path '{}' is a .meta file, not an asset", path));
+  if (path.find("://") != std::string_view::npos) return mole::fail(std::format("Asset path '{}' must be relative to project://assets/, not a virtual path", path));
+
+  std::filesystem::path fs_path(path);
+  if (fs_path.has_root_name() || fs_path.has_root_directory()) return mole::fail(std::format("Asset path '{}' must be relative, not absolute", path));
+  for (const std::filesystem::path& element : fs_path) {
+    if (element == "..") return mole::fail(std::format("Asset path '{}' must not contain '..'", path));
+  }
+
+  return to_asset_path(path);
 }
 
 /** @brief Joins a relative folder path and an entry name with '/', the root folder being "". */
@@ -228,11 +245,7 @@ Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType asset_type
 }
 
 Result<void> ProjectAssets::remove(std::string_view path) const {
-  std::string asset_path = to_asset_path(path);
-
-  if (asset_path.ends_with(".meta")) {
-    return mole::fail("Asset path '" + asset_path + "' does not represent an asset");
-  }
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
 
   // Attempt to clean up meta file and cooked assets if meta exists
   if (auto r_json = read_meta_json(asset_path)) {
@@ -262,8 +275,16 @@ Result<void> ProjectAssets::remove(std::string_view path) const {
   return mole::ok();
 }
 
+Result<void> ProjectAssets::write_bytes(std::string_view path, const std::vector<uint8_t>& bytes) const {
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(file_system->write_bytes(asset_path, bytes), "asset {}", path);
+  return mole::ok();
+}
+
 Result<void> ProjectAssets::make_file(std::string_view path) const {
-  return file_system->make_file(to_asset_path(path));
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(file_system->make_file(asset_path), "asset {}", path);
+  return mole::ok();
 }
 
 } // mole

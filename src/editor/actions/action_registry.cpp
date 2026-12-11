@@ -9,6 +9,7 @@
 #include "editor/actions/action.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
+#include "editor/actions/scene_actions.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -22,6 +23,7 @@ Result<std::unique_ptr<ActionRegistry>> ActionRegistry::create() {
 Result<void> ActionRegistry::init() {
   MOLE_TRY(register_actions(get_edit_actions()), "edit actions");
   MOLE_TRY(register_actions(get_node_actions()), "node actions");
+  MOLE_TRY(register_actions(get_scene_actions()), "scene actions");
   return mole::ok();
 }
 

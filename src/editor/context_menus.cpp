@@ -41,7 +41,7 @@ Result<void> render_node_menu(const ActionRegistry& action_registry, const Scene
 
   if (target.is_valid()) {
     ActionContext action_context{
-      .scene = scene_context,
+      .scene_context = scene_context,
       .node = target
     };
     ImGui::Separator();

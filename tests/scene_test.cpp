@@ -74,7 +74,7 @@ TEST_CASE("Scene: clear_nodes invalidates old IDs even after slot reuse") {
   CHECK_FALSE(scene.is_node_valid(old_node));
 }
 
-TEST_CASE("SceneFactory: save_scene skips destroyed nodes") {
+TEST_CASE("SceneFactory: save_scene") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());
   auto fs = std::move(r_fs).value();
@@ -117,18 +117,52 @@ TEST_CASE("SceneFactory: save_scene skips destroyed nodes") {
   REQUIRE(r_scene.is_ok());
   auto scene = std::move(r_scene).value();
 
-  UUID kept_uuid = UUID::generate_v4();
-  NodeID dead = scene->create_node(NodeID::INVALID, "empty");
-  NodeID kept = scene->create_node(NodeID::INVALID, "empty", kept_uuid);
-  REQUIRE(scene->is_node_valid(kept));
-  scene->destroy_node(dead);
+  SUBCASE("skips destroyed nodes") {
+    UUID kept_uuid = UUID::generate_v4();
+    NodeID dead = scene->create_node(NodeID::INVALID, "empty");
+    NodeID kept = scene->create_node(NodeID::INVALID, "empty", kept_uuid);
+    REQUIRE(scene->is_node_valid(kept));
+    scene->destroy_node(dead);
 
-  nlohmann::json json;
-  JsonWriteReflector writer(json);
-  sf->save_scene(writer, *scene);
+    nlohmann::json json;
+    JsonWriteReflector writer(json);
+    REQUIRE(sf->save_scene(writer, *scene).is_ok());
 
-  REQUIRE(json["nodes"].size() == 1);
-  CHECK(json["nodes"][0]["id"] == kept_uuid.to_string());
+    REQUIRE(json["nodes"].size() == 1);
+    CHECK(json["nodes"][0]["id"] == kept_uuid.to_string());
+  }
+
+  SUBCASE("keeps parents before children and the sibling order across a load round trip") {
+    UUID root_uuid = UUID::generate_v4();
+    UUID a_uuid = UUID::generate_v4();
+    UUID b_uuid = UUID::generate_v4();
+    NodeID root = scene->create_node(NodeID::INVALID, "empty", root_uuid);
+    NodeID a = scene->create_node(root, "empty", a_uuid);
+    NodeID b = scene->create_node(root, "empty", b_uuid);
+
+    // Moving A out and back puts it after B, which no longer matches the slot order (A's slot is lower)
+    REQUIRE(scene->reparent_node(a, NodeID::INVALID).is_ok());
+    REQUIRE(scene->reparent_node(a, root).is_ok());
+    REQUIRE(scene->get_nodes_children(root) == std::vector<NodeID>{b, a});
+
+    nlohmann::json json;
+    JsonWriteReflector writer(json);
+    REQUIRE(sf->save_scene(writer, *scene).is_ok());
+
+    REQUIRE(json["nodes"].size() == 3);
+    CHECK(json["nodes"][0]["id"] == root_uuid.to_string());
+    CHECK(json["nodes"][1]["id"] == b_uuid.to_string());
+    CHECK(json["nodes"][2]["id"] == a_uuid.to_string());
+
+    JsonReadReflector reader(json);
+    auto r_loaded = sf->load_scene(reader);
+    REQUIRE(r_loaded.is_ok());
+    auto loaded = std::move(r_loaded).value();
+
+    NodeID loaded_root = loaded->get_node_by_uuid(root_uuid);
+    REQUIRE(loaded->is_node_valid(loaded_root));
+    CHECK(loaded->get_nodes_children(loaded_root) == std::vector<NodeID>{loaded->get_node_by_uuid(b_uuid), loaded->get_node_by_uuid(a_uuid)});
+  }
 
   std::filesystem::remove_all(temp_dir);
 }

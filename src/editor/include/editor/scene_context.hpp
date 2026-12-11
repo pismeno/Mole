@@ -8,6 +8,7 @@ namespace mole {
 class CommandHistory;
 class NodeOperations;
 class Scene;
+class SceneDocument;
 class SceneSelection;
 
 template <CReflector TReflector>
@@ -17,11 +18,13 @@ class ManagerReflectorBinder;
  * @brief Non-owning view of everything tied to the open scene, owned by SceneSession and handed to scene panels.
  */
 struct SceneContext {
+  /** @brief The document's scene, kept as a direct pointer so scene-only code (NodeOperations, commands) doesn't depend on SceneDocument. */
   Scene* scene;
+  SceneDocument* scene_document;
   SceneSelection* selection;
   CommandHistory* command_history;
   NodeOperations* node_operations;
-  
+
   const ManagerReflectorBinder<JsonReadReflector>* read_binder;
   const ManagerReflectorBinder<JsonWriteReflector>* write_binder;
 };

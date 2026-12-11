@@ -14,11 +14,11 @@ namespace mole {
 namespace {
 
 bool is_target_valid(const ActionContext& context) {
-  return context.scene.scene->is_node_valid(context.node);
+  return context.scene_context.scene->is_node_valid(context.node);
 }
 
 Result<void> delete_node(const ActionContext& context) {
-  MOLE_TRY(context.scene.node_operations->destroy(context.node));
+  MOLE_TRY(context.scene_context.node_operations->destroy(context.node));
   return mole::ok();
 }
 

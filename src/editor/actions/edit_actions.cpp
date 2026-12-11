@@ -13,20 +13,20 @@ namespace mole {
 namespace {
 
 bool can_undo(const ActionContext& context) {
-  return context.scene.command_history->can_undo();
+  return context.scene_context.command_history->can_undo();
 }
 
 Result<void> undo(const ActionContext& context) {
-  MOLE_TRY(context.scene.command_history->undo());
+  MOLE_TRY(context.scene_context.command_history->undo());
   return mole::ok();
 }
 
 bool can_redo(const ActionContext& context) {
-  return context.scene.command_history->can_redo();
+  return context.scene_context.command_history->can_redo();
 }
 
 Result<void> redo(const ActionContext& context) {
-  MOLE_TRY(context.scene.command_history->redo());
+  MOLE_TRY(context.scene_context.command_history->redo());
   return mole::ok();
 }
 

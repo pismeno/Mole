@@ -5,18 +5,17 @@
 #include <vector>
 
 #include "editor/scene_context.hpp"
-#include "resources/asset_handle.hpp"
-#include "resources/asset_types.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
+class ProjectAssets;
 class ActionRegistry;
 class CommandHistory;
 class IEditorPanel;
 class NodeOperations;
-class Scene;
+class SceneDocument;
 class SceneSelection;
 struct EditorContext;
 
@@ -26,7 +25,7 @@ struct EditorContext;
 class SceneSession {
 public:
   /** @brief Instantiates the scene and creates its selection, history and panels. */
-  static Result<std::unique_ptr<SceneSession>> create(const EditorContext& context, AssetHandle<SceneAsset> scene_asset);
+  static Result<std::unique_ptr<SceneSession>> create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path);
   ~SceneSession();
 
   void update();
@@ -44,10 +43,10 @@ public:
 private:
   SceneSession() = default;
 
-  Result<void> init(const EditorContext& context, AssetHandle<SceneAsset> scene_asset);
+  Result<void> init(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path);
 
-  // Declaration order is destruction order in reverse: panels go first, the scene last.
-  std::unique_ptr<Scene> scene;
+  // Declaration order is destruction order in reverse: panels go first, the document (and its scene) last.
+  std::unique_ptr<SceneDocument> scene_document;
   std::unique_ptr<SceneSelection> selection;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder;

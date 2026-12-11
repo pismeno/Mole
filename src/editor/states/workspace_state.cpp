@@ -89,9 +89,7 @@ Result<void> WorkspaceState::create_panels() {
 }
 
 Result<std::unique_ptr<SceneSession>> WorkspaceState::create_scene_session(std::string_view path) {
-  MOLE_TRY_ASSIGN(UUID scene_asset_uuid, project_assets->resolve(path, EAssetType::Scene));
-  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, asset_manager->acquire<SceneAsset>(scene_asset_uuid), "scene {}", path);
-  MOLE_TRY_ASSIGN(std::unique_ptr<SceneSession> session, SceneSession::create(*context, std::move(scene_asset)), "scene {}", path);
+  MOLE_TRY_ASSIGN(std::unique_ptr<SceneSession> session, SceneSession::create(*context, project_assets.get(), std::string(path)), "scene {}", path);
 
   return std::move(session);
 }

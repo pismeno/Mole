@@ -1,0 +1,40 @@
+#include "editor/actions/scene_actions.hpp"
+
+#include <array>
+#include <span>
+
+#include "editor/actions/action.hpp"
+#include "editor/scene_context.hpp"
+#include "editor/scene_document.hpp"
+#include "utils/result.hpp"
+
+namespace mole {
+
+namespace {
+
+// Every open scene has a document, so saving is always possible
+bool always_enabled(const ActionContext&) {
+  return true;
+}
+
+Result<void> save_scene(const ActionContext& context) {
+  MOLE_TRY(context.scene_context.scene_document->save());
+  return mole::ok();
+}
+
+constexpr std::array SCENE_ACTIONS{
+  Action{
+    .id = SCENE_SAVE,
+    .label = "Save",
+    .enabled = &always_enabled,
+    .run = &save_scene
+  }
+};
+
+} // anonymous
+
+std::span<const Action> get_scene_actions() {
+  return SCENE_ACTIONS;
+}
+
+} // mole
