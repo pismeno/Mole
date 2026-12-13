@@ -120,4 +120,18 @@ public:
   ImGuiIdScope& operator=(const ImGuiIdScope&) = delete;
 };
 
+/** @brief ImGui::PushStyleColor / ImGui::PopStyleColor. PopStyleColor() is always called. */
+class [[nodiscard]] ImGuiStyleColorScope {
+public:
+  /**
+   * @param color_index ImGuiCol
+   * @param color ImU32
+   */
+  explicit ImGuiStyleColorScope(int color_index, unsigned int color);
+  ~ImGuiStyleColorScope();
+
+  ImGuiStyleColorScope(const ImGuiStyleColorScope&) = delete;
+  ImGuiStyleColorScope& operator=(const ImGuiStyleColorScope&) = delete;
+};
+
 } // mole

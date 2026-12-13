@@ -79,4 +79,12 @@ ImGuiIdScope::~ImGuiIdScope() {
   ImGui::PopID();
 }
 
+ImGuiStyleColorScope::ImGuiStyleColorScope(int color_index, unsigned int color) {
+  ImGui::PushStyleColor(color_index, color);
+}
+
+ImGuiStyleColorScope::~ImGuiStyleColorScope() {
+  ImGui::PopStyleColor();
+}
+
 } // mole
