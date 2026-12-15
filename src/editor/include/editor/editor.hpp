@@ -19,6 +19,7 @@ class ActionRegistry;
 class AssetManager;
 class BindlessTextureRegistry;
 class EditorLog;
+class IDesktopShell;
 class IEditorState;
 class IFileDialogs;
 class IFileSystem;
@@ -78,6 +79,7 @@ private:
   std::unique_ptr<PackedMaterialCache> packed_material_cache;
   std::unique_ptr<IWindow> window;
   std::unique_ptr<IFileDialogs> file_dialogs;
+  std::unique_ptr<IDesktopShell> desktop_shell;
   std::unique_ptr<IRenderer> renderer;
   std::unique_ptr<SceneFactory> scene_factory;
   std::unique_ptr<RenderGatherer> render_gatherer;

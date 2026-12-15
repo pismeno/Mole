@@ -9,9 +9,10 @@ struct ResourcesContext;
 
 class ActionRegistry;
 class EditorLog;
-class ProcessOrchestrator;
+class IDesktopShell;
 class IFileDialogs;
 class IImGuiBridge;
+class ProcessOrchestrator;
 
 /**
  * @brief Context for the editor Application layer.
@@ -27,6 +28,7 @@ struct EditorContext {
   EditorLog* editor_log;
   ActionRegistry* action_registry;
   IFileDialogs* file_dialogs;
+  IDesktopShell* desktop_shell;
 };
 
 } // mole

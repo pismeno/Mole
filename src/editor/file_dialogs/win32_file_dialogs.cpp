@@ -1,11 +1,9 @@
 #include "win32_file_dialogs.hpp"
 
-#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <optional>
-#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +17,7 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
+#include "editor/win32/win32_result.hpp"
 #include "utils/failure.hpp"
 #include "utils/result.hpp"
 
@@ -27,13 +26,6 @@ namespace mole {
 namespace {
 
 using Microsoft::WRL::ComPtr;
-
-/**
- * @brief Creates a failure "<what>: HRESULT 0x........" whose origin frame is the caller's location.
- */
-Failure hr_fail(HRESULT hr, std::string_view what, std::source_location loc = std::source_location::current()) {
-  return mole::fail(std::format("{}: HRESULT 0x{:08X}", what, static_cast<uint32_t>(hr)), loc);
-}
 
 std::wstring utf8_to_utf16(std::string_view utf8_str) {
   if (utf8_str.empty()) return {};

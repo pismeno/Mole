@@ -31,6 +31,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/project_asset_pipeline.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/iim_gui_bridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ifile_dialogs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/idesktop_shell.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
@@ -79,6 +80,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/ifile_dialogs.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/idesktop_shell.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.hpp
@@ -123,6 +125,10 @@ if(WIN32)
         ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/win32_file_dialogs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/win32_file_dialogs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.hpp
     )
     target_link_libraries(MoleEditor PRIVATE ole32 shell32 uuid)
 endif()

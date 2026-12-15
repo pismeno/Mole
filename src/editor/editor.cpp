@@ -9,6 +9,7 @@
 #include "editor/editor_context.hpp"
 #include "editor/editor_log.hpp"
 #include "editor/editor_log_sink.hpp"
+#include "editor/idesktop_shell.hpp"
 #include "editor/ifile_dialogs.hpp"
 #include "editor/iim_gui_bridge.hpp"
 #include "editor/process_orchestrator.hpp"
@@ -168,6 +169,8 @@ Result<void> Editor::init_editor_context() {
 
   MOLE_TRY_ASSIGN(file_dialogs, IFileDialogs::create(*window));
   context.file_dialogs = file_dialogs.get();
+  MOLE_TRY_ASSIGN(desktop_shell, IDesktopShell::create(*window));
+  context.desktop_shell = desktop_shell.get();
 
   ImGuiBridgeOptions bridge_options{
     .renderer_type = ERendererType::Vulkan,
