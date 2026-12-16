@@ -244,6 +244,12 @@ Result<UUID> ProjectAssets::resolve(std::string_view path, EAssetType asset_type
   return mole::fail("Asset '" + std::string(path) + "' does not contain a cooked asset of the requested type");
 }
 
+Result<std::filesystem::path> ProjectAssets::get_real_path(std::string_view path) const {
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY_ASSIGN(std::filesystem::path real_path, file_system->resolve(asset_path));
+  return real_path;
+}
+
 Result<void> ProjectAssets::remove(std::string_view path) const {
   MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
 

@@ -38,6 +38,8 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
 
 Result<void> SceneSession::init(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
   const NodeSystemContext& node_system_context = *context.node_system_context;
+  this->project_assets = project_assets;
+  editor_context = &context;
   action_registry = context.action_registry;
 
   // The document owns the scene, so it comes first: everything below captures scene_context.scene
@@ -61,7 +63,7 @@ Result<void> SceneSession::init(const EditorContext& context, ProjectAssets* pro
 
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
   panels.push_back(std::move(game_viewport_panel));
-  panels.push_back(std::make_unique<SceneHierarchyPanel>(context, scene_context));
+  panels.push_back(std::make_unique<SceneHierarchyPanel>(context, scene_context, project_assets));
   panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene_context));
 
   return mole::ok();
@@ -80,23 +82,25 @@ Result<void> SceneSession::handle_shortcuts() {
   if (ImGui::IsAnyItemActive()) return mole::ok();
 
   ActionContext action_context{
-    .scene_context = scene_context,
+    .editor_context = *editor_context,
+    .project_assets = project_assets,
+    .scene_context = &scene_context,
     .node = selection->get_selected()
   };
 
-  // A disabled action (nothing to undo, no valid selection) is a no-op in run_action
+  // A disabled action (nothing to undo, no valid selection) is a no-op in queue_action
   const ImGuiInputFlags flags = ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_Repeat;
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, flags)) {
-    MOLE_TRY(action_registry->run_action(EDIT_UNDO, action_context), "Ctrl+Z shortcut");
+    MOLE_TRY(action_registry->queue_action(EDIT_UNDO, action_context), "Ctrl+Z shortcut");
   }
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, flags)) {
-    MOLE_TRY(action_registry->run_action(EDIT_REDO, action_context), "Ctrl+Y shortcut");
+    MOLE_TRY(action_registry->queue_action(EDIT_REDO, action_context), "Ctrl+Y shortcut");
   }
   if (ImGui::Shortcut(ImGuiKey_Delete, ImGuiInputFlags_RouteGlobal)) {
-    MOLE_TRY(action_registry->run_action(NODE_DELETE, action_context), "Delete shortcut");
+    MOLE_TRY(action_registry->queue_action(NODE_DELETE, action_context), "Delete shortcut");
   }
   if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, flags)) {
-    MOLE_TRY(action_registry->run_action(SCENE_SAVE, action_context), "Save shortcut");
+    MOLE_TRY(action_registry->queue_action(SCENE_SAVE, action_context), "Save shortcut");
   }
 
   return mole::ok();

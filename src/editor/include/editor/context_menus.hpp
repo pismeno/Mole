@@ -1,17 +1,23 @@
 #pragma once
 
-#include "node_system/node_types.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
 class ActionRegistry;
-struct SceneContext;
+struct ActionContext;
 
 /**
- * @brief Draws the node menu items into an already open popup or menu. target = NodeID::INVALID means the scene
- * root (only "Add Node"); a node gets "Add Child" and the node actions ("Delete"), run through the ActionRegistry.
+ * @brief Draws the node menu items into an already open popup or menu, for action_context.node (scene_context must be
+ * set). NodeID::INVALID means the scene root (only "Add Node"); a node gets "Add Child" and the node actions
+ * ("Delete"), queued through the ActionRegistry.
  */
-Result<void> render_node_menu(const ActionRegistry& action_registry, const SceneContext& scene_context, NodeID target);
+Result<void> render_node_menu(ActionRegistry& action_registry, const ActionContext& action_context);
+
+/**
+ * @brief Draws the asset menu items into an already open popup or menu, for action_context.asset_path (a file or folder
+ * relative to project://assets/). Items are queued through the ActionRegistry.
+ */
+Result<void> render_asset_menu(ActionRegistry& action_registry, const ActionContext& action_context);
 
 } // mole

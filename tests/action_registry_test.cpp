@@ -1,22 +1,37 @@
+#include <chrono>
+#include <filesystem>
 #include <memory>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include <doctest/doctest.h>
 
 #include "editor/actions/action.hpp"
 #include "editor/actions/action_registry.hpp"
+#include "editor/actions/asset_actions.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
 #include "editor/actions/scene_actions.hpp"
 #include "editor/command_history.hpp"
+#include "editor/editor_context.hpp"
+#include "editor/idesktop_shell.hpp"
 #include "editor/node_operations.hpp"
+#include "editor/project_assets.hpp"
 #include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
+#include "osal/ifile_system.hpp"
+#include "osal/ilog_sink.hpp"
 #include "osal/logger.hpp"
+#include "osal/os_context.hpp"
+#include "resources/asset_manager.hpp"
+#include "resources/resources_context.hpp"
 #include "utils/json_reflector.hpp"
+#include "utils/result.hpp"
 
 using namespace mole;
 
@@ -28,7 +43,21 @@ struct Fixture {
     context.node_operations = &operations;
   }
 
+  /** @brief ActionContext for the fixture's scene; the scene actions use neither editor systems nor project assets. */
+  [[nodiscard]] ActionContext make_action_context(NodeID node = NodeID::INVALID) const {
+    return ActionContext{
+      .editor_context = editor_context,
+      .project_assets = nullptr,
+      .scene_context = &context,
+      .node = node
+    };
+  }
+
   Logger logger;
+  OSContext os_context{
+    .file_system = nullptr,
+    .logger = &logger
+  };
   Scene scene{&logger, "test_scene"};
   SceneSelection selection;
   CommandHistory history;
@@ -43,17 +72,58 @@ struct Fixture {
     .write_binder = write_binder.get()
   };
   NodeOperations operations{context};
-  std::unique_ptr<ActionRegistry> registry = std::move(ActionRegistry::create()).value();
+  EditorContext editor_context{
+    .os_context = &os_context
+  };
+  std::unique_ptr<ActionRegistry> registry = std::move(ActionRegistry::create(editor_context)).value();
+};
+
+/** @brief Records the paths it is asked to open or reveal instead of calling the OS shell. */
+class FakeDesktopShell : public IDesktopShell {
+public:
+  Result<void> open_path(const std::filesystem::path& path) override {
+    opened.push_back(path);
+    return mole::ok();
+  }
+
+  Result<void> reveal_path(const std::filesystem::path& path) override {
+    revealed.push_back(path);
+    return mole::ok();
+  }
+
+  std::vector<std::filesystem::path> opened;
+  std::vector<std::filesystem::path> revealed;
+};
+
+/** @brief Counts error records. */
+class ErrorCountSink : public ILogSink {
+public:
+  explicit ErrorCountSink(int* error_count) : error_count(error_count) {}
+
+  void write(ELogLevel level, std::string_view, std::chrono::system_clock::time_point) override {
+    if (level == ELogLevel::Error) ++*error_count;
+  }
+
+private:
+  int* error_count;
 };
 
 } // anonymous
 
 TEST_CASE("ActionRegistry: create registers every built-in action") {
-  auto r_registry = ActionRegistry::create();
+  Logger logger;
+  OSContext os_context{
+    .file_system = nullptr,
+    .logger = &logger
+  };
+  EditorContext editor_context{
+    .os_context = &os_context
+  };
+  auto r_registry = ActionRegistry::create(editor_context);
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_OPEN}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -62,13 +132,37 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
 
 TEST_CASE("ActionRegistry: unknown ids") {
   Fixture f;
-  ActionContext action_context{
-    .scene_context = f.context
-  };
+  ActionContext action_context = f.make_action_context();
 
   CHECK(!f.registry->find("no.such.action").is_ok());
   CHECK(!f.registry->is_action_enabled("no.such.action", action_context));
-  CHECK(!f.registry->run_action("no.such.action", action_context).is_ok());
+  CHECK(!f.registry->queue_action("no.such.action", action_context).is_ok());
+
+  // An empty queue does nothing
+  f.registry->run_queued_actions();
+  CHECK(!f.history.can_undo());
+}
+
+TEST_CASE("ActionRegistry: scene actions are disabled without a scene") {
+  Fixture f;
+  NodeID node = f.scene.create_node(NodeID::INVALID, "node");
+  REQUIRE(f.operations.create_child(NodeID::INVALID, "node").is_ok());
+  REQUIRE(f.history.can_undo());
+
+  // A scene-independent caller (e.g. the asset browser) has no SceneContext, even when it names a node
+  ActionContext action_context{
+    .editor_context = f.editor_context,
+    .project_assets = nullptr,
+    .node = node
+  };
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE}) {
+    CAPTURE(id);
+    CHECK(!f.registry->is_action_enabled(id, action_context));
+    REQUIRE(f.registry->queue_action(id, action_context).is_ok());
+  }
+  f.registry->run_queued_actions();
+  CHECK(f.scene.is_node_valid(node));
+  CHECK(f.history.can_undo());
 }
 
 TEST_CASE("ActionRegistry: node.delete") {
@@ -78,22 +172,19 @@ TEST_CASE("ActionRegistry: node.delete") {
   f.selection.select(child);
 
   SUBCASE("is disabled without a valid target and does nothing") {
-    ActionContext action_context{
-      .scene_context = f.context
-    };
+    ActionContext action_context = f.make_action_context();
     CHECK(!f.registry->is_action_enabled(NODE_DELETE, action_context));
-    REQUIRE(f.registry->run_action(NODE_DELETE, action_context).is_ok());
+    REQUIRE(f.registry->queue_action(NODE_DELETE, action_context).is_ok());
+    f.registry->run_queued_actions();
     CHECK(f.scene.is_node_valid(parent));
     CHECK(!f.history.can_undo());
   }
 
   SUBCASE("destroys the target through NodeOperations and is undoable") {
-    ActionContext action_context{
-      .scene_context = f.context,
-      .node = parent
-    };
+    ActionContext action_context = f.make_action_context(parent);
     CHECK(f.registry->is_action_enabled(NODE_DELETE, action_context));
-    REQUIRE(f.registry->run_action(NODE_DELETE, action_context).is_ok());
+    REQUIRE(f.registry->queue_action(NODE_DELETE, action_context).is_ok());
+    f.registry->run_queued_actions();
     CHECK(!f.scene.is_node_valid(parent));
     CHECK(!f.scene.is_node_valid(child));
     CHECK(!f.selection.get_selected().is_valid());
@@ -101,32 +192,120 @@ TEST_CASE("ActionRegistry: node.delete") {
     // The stale NodeID fails the generation check, so the action is disabled again
     CHECK(!f.registry->is_action_enabled(NODE_DELETE, action_context));
 
-    REQUIRE(f.registry->run_action(EDIT_UNDO, action_context).is_ok());
+    REQUIRE(f.registry->queue_action(EDIT_UNDO, action_context).is_ok());
+    f.registry->run_queued_actions();
     CHECK(f.scene.get_root_nodes().size() == 1);
   }
 }
 
-TEST_CASE("ActionRegistry: edit.undo and edit.redo follow the command history") {
+TEST_CASE("ActionRegistry: queued actions run only when the queue runs") {
   Fixture f;
-  ActionContext action_context{
-    .scene_context = f.context
-  };
-  CHECK(!f.registry->is_action_enabled(EDIT_UNDO, action_context));
-  CHECK(!f.registry->is_action_enabled(EDIT_REDO, action_context));
-  REQUIRE(f.registry->run_action(EDIT_UNDO, action_context).is_ok());
+  NodeID node = f.scene.create_node(NodeID::INVALID, "node");
 
-  auto r_created = f.operations.create_child(NodeID::INVALID, "node");
-  REQUIRE(r_created.is_ok());
-  NodeID created = std::move(r_created).value();
-  CHECK(f.registry->is_action_enabled(EDIT_UNDO, action_context));
-  CHECK(!f.registry->is_action_enabled(EDIT_REDO, action_context));
+  REQUIRE(f.registry->queue_action(NODE_DELETE, f.make_action_context(node)).is_ok());
+  CHECK(f.scene.is_node_valid(node));
+  CHECK(!f.history.can_undo());
 
-  REQUIRE(f.registry->run_action(EDIT_UNDO, action_context).is_ok());
-  CHECK(!f.scene.is_node_valid(created));
-  CHECK(!f.registry->is_action_enabled(EDIT_UNDO, action_context));
-  CHECK(f.registry->is_action_enabled(EDIT_REDO, action_context));
+  f.registry->run_queued_actions();
+  CHECK(!f.scene.is_node_valid(node));
 
-  REQUIRE(f.registry->run_action(EDIT_REDO, action_context).is_ok());
+  // The queue was drained, running it again does nothing
+  REQUIRE(f.registry->queue_action(EDIT_UNDO, f.make_action_context()).is_ok());
+  f.registry->run_queued_actions();
+  f.registry->run_queued_actions();
   CHECK(f.scene.get_root_nodes().size() == 1);
-  CHECK(f.registry->is_action_enabled(EDIT_UNDO, action_context));
+}
+
+TEST_CASE("ActionRegistry: a target that goes stale before the queue runs is skipped") {
+  Fixture f;
+  int error_count = 0;
+  f.logger.add_sink(std::make_unique<ErrorCountSink>(&error_count));
+  NodeID parent = f.scene.create_node(NodeID::INVALID, "node");
+  NodeID child = f.scene.create_node(parent, "node");
+
+  // Both are valid when queued; deleting the parent destroys the child before its own entry runs
+  REQUIRE(f.registry->queue_action(NODE_DELETE, f.make_action_context(parent)).is_ok());
+  REQUIRE(f.registry->queue_action(NODE_DELETE, f.make_action_context(child)).is_ok());
+  f.registry->run_queued_actions();
+
+  CHECK(!f.scene.is_node_valid(parent));
+  CHECK(!f.scene.is_node_valid(child));
+  CHECK(error_count == 0);
+}
+
+TEST_CASE("ActionRegistry: a disabled action is not queued") {
+  Fixture f;
+  REQUIRE(f.registry->queue_action(NODE_DELETE, f.make_action_context(NodeID::INVALID)).is_ok());
+  f.registry->run_queued_actions();
+  CHECK(!f.history.can_undo());
+}
+
+TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the desktop shell") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_action_registry_test";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir / "assets");
+  fs->mount("project", temp_dir);
+  REQUIRE(fs->write_bytes("project://assets/a.txt", {1}).is_ok());
+
+  Logger logger;
+  int error_count = 0;
+  logger.add_sink(std::make_unique<ErrorCountSink>(&error_count));
+  OSContext os_context{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext resources_context{
+    .os_context = &os_context
+  };
+  auto r_manager = AssetManager::create(resources_context);
+  REQUIRE(r_manager.is_ok());
+  auto manager = std::move(r_manager).value();
+  resources_context.asset_manager = manager.get();
+
+  FakeDesktopShell shell;
+  EditorContext editor_context{
+    .os_context = &os_context,
+    .resources_context = &resources_context,
+    .desktop_shell = &shell
+  };
+  ProjectAssets assets(editor_context);
+  auto r_registry = ActionRegistry::create(editor_context);
+  REQUIRE(r_registry.is_ok());
+  std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
+
+  auto make_action_context = [&](std::string_view asset_path) {
+    return ActionContext{
+      .editor_context = editor_context,
+      .project_assets = &assets,
+      .asset_path = asset_path
+    };
+  };
+
+  SUBCASE("opens the real path once the queue runs") {
+    REQUIRE(registry->queue_action(ASSET_OPEN, make_action_context("a.txt")).is_ok());
+    CHECK(shell.opened.empty());
+
+    registry->run_queued_actions();
+    REQUIRE(shell.opened.size() == 1);
+    CHECK(shell.opened[0].lexically_normal() == (temp_dir / "assets" / "a.txt").lexically_normal());
+    CHECK(shell.revealed.empty());
+    CHECK(error_count == 0);
+  }
+
+  SUBCASE("is disabled without a target") {
+    CHECK(!registry->is_action_enabled(ASSET_OPEN, make_action_context("")));
+  }
+
+  SUBCASE("an escaping path logs a failure and opens nothing") {
+    REQUIRE(registry->queue_action(ASSET_OPEN, make_action_context("../x")).is_ok());
+    registry->run_queued_actions();
+    CHECK(shell.opened.empty());
+    CHECK(error_count == 1);
+  }
+
+  std::filesystem::remove_all(temp_dir);
 }

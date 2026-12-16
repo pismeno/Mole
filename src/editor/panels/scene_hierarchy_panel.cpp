@@ -8,6 +8,7 @@
 
 #include <imgui.h>
 
+#include "editor/actions/action.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/context_menus.hpp"
@@ -22,12 +23,23 @@
 
 namespace mole {
 
-SceneHierarchyPanel::SceneHierarchyPanel(const EditorContext& context, const SceneContext& scene_context) :
+SceneHierarchyPanel::SceneHierarchyPanel(const EditorContext& context, const SceneContext& scene_context, ProjectAssets* project_assets) :
   scene_context(scene_context),
   scene(scene_context.scene),
   selection(scene_context.selection),
   node_operations(scene_context.node_operations),
+  project_assets(project_assets),
+  editor_context(&context),
   action_registry(context.action_registry) {}
+
+ActionContext SceneHierarchyPanel::make_action_context(NodeID node) const {
+  return ActionContext{
+    .editor_context = *editor_context,
+    .project_assets = project_assets,
+    .scene_context = &scene_context,
+    .node = node
+  };
+}
 
 Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
   if (!scene->is_node_valid(selection->get_selected())) selection->clear();
@@ -87,7 +99,7 @@ Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) selection->select(node_id);
 
   if (ImGuiPopupContextItemScope popup{}) {
-    failures.keep(render_node_menu(*action_registry, scene_context, node_id));
+    failures.keep(render_node_menu(*action_registry, make_action_context(node_id)));
   }
 
   if (tree_node) {
@@ -111,7 +123,7 @@ Result<void> SceneHierarchyPanel::render_root_area() {
   MOLE_TRY(accept_node_drop(NodeID::INVALID));
 
   if (ImGuiPopupContextItemScope popup{}) {
-    MOLE_TRY(render_node_menu(*action_registry, scene_context, NodeID::INVALID));
+    MOLE_TRY(render_node_menu(*action_registry, make_action_context(NodeID::INVALID)));
   }
   return mole::ok();
 }

@@ -164,7 +164,7 @@ Result<void> Editor::init_editor_context() {
   process_orchestrator = std::make_unique<ProcessOrchestrator>(context);
   context.process_orchestrator = process_orchestrator.get();
 
-  MOLE_TRY_ASSIGN(action_registry, ActionRegistry::create());
+  MOLE_TRY_ASSIGN(action_registry, ActionRegistry::create(context));
   context.action_registry = action_registry.get();
 
   MOLE_TRY_ASSIGN(file_dialogs, IFileDialogs::create(*window));
@@ -215,6 +215,10 @@ Result<void> Editor::run() {
 
     MOLE_TRY(im_gui_bridge->end_frame());
     MOLE_TRY(renderer->end_frame());
+
+    // Between frames: outside the ImGui frame, and before state->end_frame()/take_next_state() and the next update()'s
+    // scene swap, so queued scene/project pointers are still alive. Do not move.
+    action_registry->run_queued_actions();
 
     state->end_frame();
     inputs.end_frame();

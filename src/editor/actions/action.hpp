@@ -7,16 +7,25 @@
 
 namespace mole {
 
+class ProjectAssets;
+struct EditorContext;
 struct SceneContext;
 
 /**
- * @brief Everything an action may use, built by the caller for each call and never stored by the registry.
- * Target fields default to "none"; actions read only the fields they need.
+ * @brief Everything an action may use, built by the caller for each queue_action call. The registry copies the target
+ * fields into its queue and rebuilds the context when the action runs. Target fields default to "none"; actions read
+ * only the fields they need.
  */
 struct ActionContext {
-  const SceneContext& scene_context;
+  const EditorContext& editor_context;
+  /** @brief Assets of the open project. */
+  ProjectAssets* project_assets;
+  /** @brief The open scene, nullptr for scene-independent callers (e.g. the asset browser). Scene actions check it in enabled. */
+  const SceneContext* scene_context = nullptr;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
   NodeID node = NodeID::INVALID;
+  /** @brief Asset file or folder the action acts on, relative to project://assets/, empty if none. Owned by the caller during queue_action; the registry copies it. */
+  std::string_view asset_path;
 };
 
 /** @brief One editor action. run is only called when enabled returned true for the same context. */

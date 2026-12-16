@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +33,8 @@ public:
   }
   /** @brief UUID of the first asset of the given type cooked from a file (path relative to `project://assets/`), looked up in the asset tree. */
   Result<UUID> resolve(std::string_view path, EAssetType asset_type) const;
+  /** @brief Real filesystem path of a file or folder (path relative to `project://assets/`). */
+  [[nodiscard]] Result<std::filesystem::path> get_real_path(std::string_view path) const;
   /** @brief Unloads and deletes the cooked assets, the `.meta` and the source file (path relative to `project://assets/`). */
   Result<void> remove(std::string_view path) const;
   /** @brief Creates or replaces a source file under project://assets/ (path relative to it; the parent folder must exist). Empty bytes create an empty file. Meta generation and cooking happen through the FileWatcher. */

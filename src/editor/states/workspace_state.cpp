@@ -80,7 +80,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels() {
-  panels.push_back(std::make_unique<AssetBrowserPanel>(project_assets.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get()));
   panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();
@@ -129,10 +129,10 @@ Result<void> WorkspaceState::render() {
   if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) request_scene_load("scene2.scene.json");
   if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) request_scene_load("missing.scene.json"); // failure path, keeps the current scene
 
-  // Before the panels, so every panel draws the scene as it is after the undo/redo
+  // Shortcuts only queue actions; they run between frames, so the panels below still draw the scene unchanged
   auto r_shortcuts = scene_session->handle_shortcuts();
   if (!r_shortcuts) {
-    logger->error(r_shortcuts.failure(), "Failed to apply undo/redo");
+    logger->error(r_shortcuts.failure(), "Failed to queue a shortcut action");
   }
 
   render_panels(scene_session->get_panels(), dockspace_id);

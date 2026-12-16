@@ -106,5 +106,15 @@ TEST_CASE("ProjectAssets: write_bytes and remove") {
     CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
   }
 
+  SUBCASE("get_real_path") {
+    for (std::string_view path : {"", "x.meta", "project://a", "../a"}) {
+      CAPTURE(path);
+      CHECK_FALSE(assets.get_real_path(path).is_ok());
+    }
+    auto r_real = assets.get_real_path("sub/b.txt");
+    REQUIRE(r_real.is_ok());
+    CHECK(std::move(r_real).value().lexically_normal() == (temp_dir / "assets" / "sub" / "b.txt").lexically_normal());
+  }
+
   std::filesystem::remove_all(temp_dir);
 }

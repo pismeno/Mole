@@ -10,9 +10,9 @@ namespace mole {
 class IWindow;
 
 /**
- * @brief Hands files and folders to the OS desktop shell. Calls must be made on the main thread, from update(), never
- * inside an ImGui frame (the shell may show modal UI). Paths are real filesystem paths; resolve virtual paths with
- * IFileSystem::resolve() first.
+ * @brief Hands files and folders to the OS desktop shell. Calls must be made on the main thread, outside the ImGui
+ * frame (e.g. from update() or from a queued action, which runs between frames), since the shell may show modal UI.
+ * Paths are real filesystem paths; resolve virtual paths with IFileSystem::resolve() first.
  */
 class IDesktopShell {
 public:

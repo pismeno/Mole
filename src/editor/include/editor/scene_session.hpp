@@ -55,6 +55,9 @@ private:
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
+  ProjectAssets* project_assets;
+
+  const EditorContext* editor_context;
   ActionRegistry* action_registry;
 };
 

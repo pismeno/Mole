@@ -31,6 +31,7 @@ target_sources(MoleTests
         ${MOLE_EDITOR_DIR}/scene_document.cpp
         ${MOLE_EDITOR_DIR}/scene_selection.cpp
         ${MOLE_EDITOR_DIR}/actions/action_registry.cpp
+        ${MOLE_EDITOR_DIR}/actions/asset_actions.cpp
         ${MOLE_EDITOR_DIR}/actions/edit_actions.cpp
         ${MOLE_EDITOR_DIR}/actions/node_actions.cpp
         ${MOLE_EDITOR_DIR}/actions/scene_actions.cpp

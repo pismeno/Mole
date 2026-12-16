@@ -12,13 +12,13 @@ namespace mole {
 
 namespace {
 
-// Every open scene has a document, so saving is always possible
-bool always_enabled(const ActionContext&) {
-  return true;
+// Every open scene has a document, so saving is possible whenever there is a scene
+bool has_scene(const ActionContext& context) {
+  return context.scene_context != nullptr;
 }
 
 Result<void> save_scene(const ActionContext& context) {
-  MOLE_TRY(context.scene_context.scene_document->save());
+  MOLE_TRY(context.scene_context->scene_document->save());
   return mole::ok();
 }
 
@@ -26,7 +26,7 @@ constexpr std::array SCENE_ACTIONS{
   Action{
     .id = SCENE_SAVE,
     .label = "Save",
-    .enabled = &always_enabled,
+    .enabled = &has_scene,
     .run = &save_scene
   }
 };

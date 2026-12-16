@@ -50,6 +50,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/actions/asset_actions.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_styles.cpp
@@ -73,6 +74,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/actions/asset_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp
