@@ -7,6 +7,7 @@
 namespace mole {
 
 class BindlessTextureRegistry;
+class Logger;
 struct RenderingContext;
 
 class MaterialPacker {
@@ -17,6 +18,7 @@ public:
   PackedMaterial pack(const Material& material, const MaterialShaderLayout& layout) const;
 private:
   BindlessTextureRegistry* bindless_texture_registry;
+  Logger* logger;
 };
 
 } // mole
