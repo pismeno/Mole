@@ -10,6 +10,7 @@ namespace mole {
 
 class CommandHistory;
 class CommandTimeline;
+class ISceneSwitcher;
 class IWorkspaceDialogs;
 class ProjectAssets;
 struct EditorContext;
@@ -32,6 +33,8 @@ struct ActionContext {
   CommandHistory* asset_history = nullptr;
   /** @brief Modal workspace dialogs, nullptr for callers without them. Dialog actions (asset.rename) check it in enabled. */
   IWorkspaceDialogs* workspace_dialogs = nullptr;
+  /** @brief Switches the open scene, nullptr for callers that can't. Scene open actions check it in enabled. */
+  ISceneSwitcher* scene_switcher = nullptr;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
   NodeID node = NodeID::INVALID;
   /** @brief Asset file or folder the action acts on, relative to project://assets/, empty if none. Owned by the caller during queue_action; the registry copies it. */

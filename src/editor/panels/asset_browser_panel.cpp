@@ -46,30 +46,33 @@ void draw_asset_drag_source(const AssetRef& asset, const std::string& preview) {
 
 } // anonymous
 
-AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceDialogs* workspace_dialogs) :
+AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceDialogs* workspace_dialogs, ISceneSwitcher* scene_switcher) :
   project_assets(project_assets),
   asset_history(asset_history),
   workspace_dialogs(workspace_dialogs),
+  scene_switcher(scene_switcher),
   editor_context(&context),
   action_registry(context.action_registry) {}
 
 AssetBrowserPanel::~AssetBrowserPanel() = default;
 
-ActionContext AssetBrowserPanel::make_action_context(std::string_view asset_path) const {
+ActionContext AssetBrowserPanel::make_action_context(std::string_view asset_path, const AssetRef& asset) const {
   return ActionContext{
     .editor_context = *editor_context,
     .project_assets = project_assets,
     .scene_context = nullptr,
     .asset_history = asset_history,
     .workspace_dialogs = workspace_dialogs,
-    .asset_path = asset_path
+    .scene_switcher = scene_switcher,
+    .asset_path = asset_path,
+    .asset = asset
   };
 }
 
-Result<void> AssetBrowserPanel::render_context_menu(std::string_view asset_path) {
+Result<void> AssetBrowserPanel::render_context_menu(std::string_view asset_path, const AssetRef& asset) {
   // BeginPopupContextItem acts on the last item, which must have an ID: call it before draw_status (TextDisabled has none)
   if (ImGuiPopupContextItemScope popup{}) {
-    MOLE_TRY(render_asset_menu(*action_registry, make_action_context(asset_path)), "asset {}", asset_path);
+    MOLE_TRY(render_asset_menu(*action_registry, make_action_context(asset_path, asset)), "asset {}", asset_path);
   }
   return mole::ok();
 }
@@ -79,8 +82,8 @@ Result<void> AssetBrowserPanel::draw_cooked_asset_row(const AssetTree& tree, uin
   const std::string label = type_name + "##" + asset.uuid.to_string();
   ImGuiTreeNodeScope asset_node(label.c_str(), LEAF_ROW_FLAGS);
   draw_asset_drag_source(asset, tree.files[file].name + " (" + type_name + ")");
-  // The menu acts on the source file the asset was cooked from
-  MOLE_TRY(render_context_menu(tree.file_path(file)));
+  // The menu acts on this asset and the source file it was cooked from
+  MOLE_TRY(render_context_menu(tree.file_path(file), asset));
   draw_status(asset.uuid.string_identifier().c_str());
   return mole::ok();
 }
@@ -96,7 +99,7 @@ Result<void> AssetBrowserPanel::draw_file_row(const AssetTree& tree, uint32_t fi
     ImGuiTreeNodeScope file_node(label.c_str(), LEAF_ROW_FLAGS);
     // Drag and drop and the context menu must follow the tree node directly, they act on the last submitted item
     draw_asset_drag_source(cooked[0], asset_file.name);
-    MOLE_TRY(render_context_menu(path));
+    MOLE_TRY(render_context_menu(path, cooked[0]));
     draw_status((asset_type_name(cooked[0].type) + " " + cooked[0].uuid.string_identifier()).c_str());
     return mole::ok();
   }
@@ -105,7 +108,8 @@ Result<void> AssetBrowserPanel::draw_file_row(const AssetTree& tree, uint32_t fi
     // Not an if-scope: the status must also show for a collapsed node, and TreePop must follow the children
     ImGuiTreeNodeScope file_node(label.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow);
     FirstFailure failures;
-    failures.keep(render_context_menu(path));
+    // Several assets: the file row stands for none of them, each child row carries its own
+    failures.keep(render_context_menu(path, AssetRef{}));
     draw_status((std::to_string(cooked.size()) + " assets").c_str());
     if (file_node) {
       for (const AssetRef& asset : cooked) {
@@ -121,7 +125,7 @@ Result<void> AssetBrowserPanel::draw_file_row(const AssetTree& tree, uint32_t fi
     ImGuiTreeNodeScope file_node(label.c_str(), LEAF_ROW_FLAGS);
   }
   // After the dimmed scope, so the menu text isn't dimmed too
-  MOLE_TRY(render_context_menu(path));
+  MOLE_TRY(render_context_menu(path, AssetRef{}));
   const char* status = "";
   switch (asset_file.state) {
     case EAssetFileState::META_READY: status = "no assets"; break;
@@ -151,7 +155,7 @@ Result<void> AssetBrowserPanel::draw_folder(const AssetTree& tree, uint32_t fold
   // Not an if-scope: the context menu must also open on a collapsed folder
   ImGuiTreeNodeScope folder_node(label.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
   FirstFailure failures;
-  failures.keep(render_context_menu(folder.path));
+  failures.keep(render_context_menu(folder.path, AssetRef{}));
   if (folder_node) failures.keep(draw_folder_contents(tree, folder_index));
   MOLE_TRY(std::move(failures).take());
   return mole::ok();

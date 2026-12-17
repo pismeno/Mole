@@ -52,11 +52,12 @@ Result<void> render_node_menu(ActionRegistry& action_registry, const ActionConte
 }
 
 Result<void> render_asset_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_OPEN, action_context));
+  MOLE_TRY(render_action_menu_item(action_registry, ASSET_SCENE_OPEN, action_context));
+  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_OPEN, action_context));
   ImGui::Separator();
 
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_RENAME, action_context));
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_DELETE, action_context));
+  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_RENAME, action_context));
+  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_DELETE, action_context));
   return mole::ok();
 }
 

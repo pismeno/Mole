@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "editor/iscene_switcher.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -26,7 +27,7 @@ class AssetManager;
 class Logger;
 class SceneSession;
 
-class WorkspaceState : public IEditorState {
+class WorkspaceState : public IEditorState, public ISceneSwitcher {
 public:
   ~WorkspaceState() override;
 
@@ -39,7 +40,7 @@ public:
   const ProjectAssets& get_project_assets() const;
 
   /** @brief Queues a scene switch, applied at the start of the next update(). A failed load keeps the current scene. */
-  void request_scene_load(std::string path);
+  void request_scene_load(std::string path) override;
 
   static Result<std::unique_ptr<WorkspaceState>> create(std::unique_ptr<Project> project, const EditorContext& context);
 private:

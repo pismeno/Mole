@@ -90,7 +90,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels() {
-  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get(), workspace_dialogs.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get(), workspace_dialogs.get(), this));
   panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();

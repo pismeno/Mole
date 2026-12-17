@@ -11,6 +11,7 @@ namespace mole {
 
 class ActionRegistry;
 class CommandHistory;
+class ISceneSwitcher;
 class IWorkspaceDialogs;
 class ProjectAssets;
 struct ActionContext;
@@ -25,7 +26,7 @@ struct EditorContext;
  */
 class AssetBrowserPanel : public IEditorPanel {
 public:
-  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceDialogs* workspace_dialogs);
+  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceDialogs* workspace_dialogs, ISceneSwitcher* scene_switcher);
   ~AssetBrowserPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
@@ -43,14 +44,18 @@ private:
   /** @brief Draws one cooked asset of a file that has several, as a draggable leaf row. */
   Result<void> draw_cooked_asset_row(const AssetTree& tree, uint32_t file, const AssetRef& asset);
 
-  /** @brief ActionContext with asset_path as the target, for the asset menu. */
-  [[nodiscard]] ActionContext make_action_context(std::string_view asset_path) const;
-  /** @brief Opens the asset menu for asset_path on right-click. Must follow the row's item directly. */
-  Result<void> render_context_menu(std::string_view asset_path);
+  /**
+   * @brief ActionContext with asset_path and asset as the targets, for the asset menu. asset is the cooked asset the row
+   * stands for, AssetRef{} for folders and for files without exactly one cooked asset.
+   */
+  [[nodiscard]] ActionContext make_action_context(std::string_view asset_path, const AssetRef& asset) const;
+  /** @brief Opens the asset menu for asset_path and asset (see make_action_context) on right-click. Must follow the row's item directly. */
+  Result<void> render_context_menu(std::string_view asset_path, const AssetRef& asset);
 
   ProjectAssets* project_assets;
   CommandHistory* asset_history;
   IWorkspaceDialogs* workspace_dialogs;
+  ISceneSwitcher* scene_switcher;
 
   const EditorContext* editor_context;
   ActionRegistry* action_registry;

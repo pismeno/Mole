@@ -17,6 +17,7 @@ namespace mole {
 
 class CommandHistory;
 class CommandTimeline;
+class ISceneSwitcher;
 class IWorkspaceDialogs;
 class Logger;
 class ProjectAssets;
@@ -57,6 +58,7 @@ private:
   struct QueuedAction {
     std::string asset_path;
     NodeID node;
+    AssetRef asset;
     std::string_view id; // views the static action table, never the caller's string
     const EditorContext* editor_context;
     ProjectAssets* project_assets;
@@ -64,6 +66,7 @@ private:
     CommandTimeline* command_timeline;
     CommandHistory* asset_history;
     IWorkspaceDialogs* workspace_dialogs;
+    ISceneSwitcher* scene_switcher;
   };
 
   explicit ActionRegistry(const EditorContext& context);
