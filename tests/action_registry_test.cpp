@@ -110,7 +110,12 @@ public:
     rename_requests.push_back(std::move(path));
   }
 
+  void request_confirmation(std::string what, std::function<Result<void>()> /*on_confirm*/) override {
+    confirmation_requests.push_back(std::move(what));
+  }
+
   std::vector<std::string> rename_requests;
+  std::vector<std::string> confirmation_requests;
 };
 
 /** @brief Records the scenes it is asked to load instead of switching. */

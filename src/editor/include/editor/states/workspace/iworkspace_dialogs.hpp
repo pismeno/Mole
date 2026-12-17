@@ -1,6 +1,9 @@
 #pragma once
 
 #include <string>
+#include <functional>
+
+#include "utils/result.hpp"
 
 namespace mole {
 
@@ -15,6 +18,8 @@ public:
 
   /** @brief Requests the rename dialog for a file or folder relative to project://assets/; replaces an earlier pending request. */
   virtual void request_rename_asset(std::string path) = 0;
+  /** @brief Requests confirmation of something */
+  virtual void request_confirmation(std::string what, std::function<Result<void>()> on_confirm) = 0;
 };
 
 } // mole
