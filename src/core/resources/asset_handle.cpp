@@ -61,25 +61,31 @@ AssetHandle<T>& AssetHandle<T>::operator=(AssetHandle&& other) noexcept {
 
 template <typename T>
 bool AssetHandle<T>::is_valid() const noexcept {
-  if (!pool || index == std::numeric_limits<uint32_t>::max()) return false;
+  if (is_null()) return false;
   return pool->is_loaded(index, generation);
 }
 
 template <typename T>
+bool AssetHandle<T>::is_null() const noexcept {
+  return !pool || index == std::numeric_limits<uint32_t>::max();
+}
+
+template <typename T>
 const T& AssetHandle<T>::get() const noexcept {
+  if (is_null()) return T::FALLBACK;
   return pool->resolve(index, generation);
 }
 
 template <typename T>
 void AssetHandle<T>::add_ref() {
-  if (pool && index != std::numeric_limits<uint32_t>::max()) {
+  if (!is_null()) {
     pool->add_ref(index, generation);
   }
 }
 
 template <typename T>
 void AssetHandle<T>::release_ref() {
-  if (pool && index != std::numeric_limits<uint32_t>::max()) {
+  if (!is_null()) {
     pool->release(index, generation);
     pool = nullptr;
     index = std::numeric_limits<uint32_t>::max();
@@ -88,11 +94,13 @@ void AssetHandle<T>::release_ref() {
 
 template <typename T>
 UUID AssetHandle<T>::get_uuid() const noexcept {
+  if (is_null()) return UUID{};
   return pool->get_uuid(index);
 }
 
 template <typename T>
 uint32_t AssetHandle<T>::get_version() const noexcept {
+  if (is_null()) return 0;
   return pool->get_version(index);
 }
 

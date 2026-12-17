@@ -499,10 +499,9 @@ Result<void> VulkanMaterialHandler::prepare_materials(std::vector<MaterialID> ma
       // A material whose version or shaders can't be read compares as changed; update_material then logs the failure.
       auto r_version = material_pool->get_version(material_id);
       uint32_t version = r_version ? r_version.value() : 0;
-      auto r_vert = material_pool->get_vertex_shader(material_id);
-      auto r_frag = material_pool->get_fragment_shader(material_id);
-      uint32_t vert_version = r_vert ? r_vert.value().get_version() : 0;
-      uint32_t frag_version = r_frag ? r_frag.value().get_version() : 0;
+      auto r_material = material_pool->get(material_id);
+      uint32_t vert_version = r_material ? r_material.value().get().vertex_shader.get_version() : 0;
+      uint32_t frag_version = r_material ? r_material.value().get().fragment_shader.get_version() : 0;
       if (gpu_material.version != version || gpu_material.vert_shader_version != vert_version || gpu_material.frag_shader_version != frag_version) {
         to_update.push_back(material_id);
       }
@@ -533,34 +532,33 @@ Result<void> VulkanMaterialHandler::prepare_materials(std::vector<MaterialID> ma
 Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_id) {
   std::byte* gpu_dest = static_cast<std::byte*>(material_buffer_mapped);
 
-  // Increase texture references
-  std::vector<uint64_t> texture_ids;
-  MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) {
-    for (auto& [name, property] : material.properties) {
-      if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
-        uint64_t tex_id = texture->get_packed_id();
-        add_texture_reference(tex_id);
-        texture_ids.push_back(tex_id);
-      }
-    }
-  }));
-
+  MOLE_TRY_ASSIGN(uint32_t version, material_pool->get_version(material_id));
+  MOLE_TRY_ASSIGN(const Material& material, material_pool->get(material_id));
   MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
-
-  if (packed_material.data.empty()) return mole::ok();
 
   if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
     return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
   }
 
+  // A material without data (its shader reads no material block) takes no buffer range; its shader index is never read.
   uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
-  MOLE_TRY_ASSIGN(uint32_t byte_offset, material_allocator.allocate(byte_size));
-  uint32_t shader_index = byte_offset / byte_size;
+  uint32_t byte_offset = 0;
+  uint32_t shader_index = 0;
+  if (byte_size != 0) {
+    MOLE_TRY_ASSIGN(byte_offset, material_allocator.allocate(byte_size));
+    shader_index = byte_offset / byte_size;
+    std::memcpy(gpu_dest + byte_offset, packed_material.data.data(), packed_material.data.size());
+  }
 
-  // Unreadable versions are stored as 0, so the next prepare_materials sees a change and retries the update.
-  auto r_version = material_pool->get_version(material_id);
-  auto r_vert = material_pool->get_vertex_shader(material_id);
-  auto r_frag = material_pool->get_fragment_shader(material_id);
+  // Texture references are taken only once nothing can fail, so a failed upload doesn't leak them
+  std::vector<uint64_t> texture_ids;
+  for (const auto& [name, property] : material.properties) {
+    if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
+      uint64_t tex_id = texture->get_packed_id();
+      add_texture_reference(tex_id);
+      texture_ids.push_back(tex_id);
+    }
+  }
 
   // Store slot, shader index, frame count, version, and texture references in the map!
   allocated_materials[material_id] = {
@@ -568,13 +566,11 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
     .byte_size = byte_size,
     .shader_index = shader_index,
     .last_used_on_frame = frames_rendered->count,
-    .version = r_version ? r_version.value() : 0,
-    .vert_shader_version = r_vert ? r_vert.value().get_version() : 0,
-    .frag_shader_version = r_frag ? r_frag.value().get_version() : 0,
+    .version = version,
+    .vert_shader_version = material.vertex_shader.get_version(),
+    .frag_shader_version = material.fragment_shader.get_version(),
     .texture_ids = std::move(texture_ids)
   };
-
-  std::memcpy(gpu_dest + byte_offset, packed_material.data.data(), packed_material.data.size());
 
   return mole::ok();
 }
@@ -588,14 +584,49 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
   }
   GpuMaterial& gpu_material = it->second;
 
-  std::vector<uint64_t> new_texture_ids;
-  MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) {
-    for (auto& [name, property] : material.properties) {
-      if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
-        new_texture_ids.push_back(texture->get_packed_id());
-      }
+  MOLE_TRY_ASSIGN(uint32_t version, material_pool->get_version(material_id));
+  MOLE_TRY_ASSIGN(const Material& material, material_pool->get(material_id));
+  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
+
+  if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
+    return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
+  }
+
+  uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
+  if (byte_size != gpu_material.byte_size) {
+    // Struct size changed (e.g. shader hot reload, or a shader falling back): move to a range aligned to the new
+    // size. A material without data (its shader reads no material block) takes no range.
+    if (gpu_material.byte_size != 0) {
+      material_allocator.free(gpu_material.byte_offset, gpu_material.byte_size);
     }
-  }));
+    gpu_material.byte_offset = 0;
+    gpu_material.byte_size = 0;
+    gpu_material.shader_index = 0;
+    if (byte_size != 0) {
+      auto r_offset = material_allocator.allocate(byte_size);
+      if (!r_offset) {
+        for (uint64_t tex_id : gpu_material.texture_ids) {
+          remove_texture_reference(tex_id);
+        }
+        allocated_materials.erase(it);
+        MOLE_TRY(std::move(r_offset), "resizing to {} bytes", byte_size);
+      }
+      gpu_material.byte_offset = r_offset.value();
+      gpu_material.byte_size = byte_size;
+    }
+  }
+  if (byte_size != 0) {
+    gpu_material.shader_index = gpu_material.byte_offset / byte_size;
+    std::memcpy(gpu_dest + gpu_material.byte_offset, packed_material.data.data(), packed_material.data.size());
+  }
+
+  // New references are taken before the old ones are dropped, so a texture both use is never released in between
+  std::vector<uint64_t> new_texture_ids;
+  for (const auto& [name, property] : material.properties) {
+    if (auto texture = std::get_if<AssetHandle<ImageAsset>>(&property)) {
+      new_texture_ids.push_back(texture->get_packed_id());
+    }
+  }
 
   for (uint64_t tex_id : new_texture_ids) {
     add_texture_reference(tex_id);
@@ -606,43 +637,10 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
   }
 
   gpu_material.texture_ids = std::move(new_texture_ids);
-
-  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
-
-  if (packed_material.data.empty()) return mole::ok();
-
-  if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
-    return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
-  }
-
-  uint32_t byte_size = static_cast<uint32_t>(packed_material.data.size());
-  if (byte_size != gpu_material.byte_size) {
-    // Struct size changed (e.g. shader hot reload): move to a range aligned to the new size.
-    material_allocator.free(gpu_material.byte_offset, gpu_material.byte_size);
-    auto r_offset = material_allocator.allocate(byte_size);
-    if (!r_offset) {
-      for (uint64_t tex_id : gpu_material.texture_ids) {
-        remove_texture_reference(tex_id);
-      }
-      allocated_materials.erase(it);
-      MOLE_TRY(std::move(r_offset), "resizing to {} bytes", byte_size);
-    }
-    gpu_material.byte_offset = r_offset.value();
-    gpu_material.byte_size = byte_size;
-  }
-  uint32_t shader_index = gpu_material.byte_offset / byte_size;
-
-  auto r_version = material_pool->get_version(material_id);
-  auto r_vert = material_pool->get_vertex_shader(material_id);
-  auto r_frag = material_pool->get_fragment_shader(material_id);
-
-  gpu_material.shader_index = shader_index;
   gpu_material.last_used_on_frame = frames_rendered->count;
-  gpu_material.version = r_version ? r_version.value() : 0;
-  gpu_material.vert_shader_version = r_vert ? r_vert.value().get_version() : 0;
-  gpu_material.frag_shader_version = r_frag ? r_frag.value().get_version() : 0;
-
-  std::memcpy(gpu_dest + gpu_material.byte_offset, packed_material.data.data(), packed_material.data.size());
+  gpu_material.version = version;
+  gpu_material.vert_shader_version = material.vertex_shader.get_version();
+  gpu_material.frag_shader_version = material.fragment_shader.get_version();
 
   return mole::ok();
 }

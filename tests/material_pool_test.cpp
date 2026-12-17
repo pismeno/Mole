@@ -6,6 +6,7 @@
 #include "resources/material_pool.hpp"
 #include "resources/material_types.hpp"
 #include "resources/resources_context.hpp"
+#include "utils/uuid.hpp"
 
 using namespace mole;
 
@@ -22,7 +23,7 @@ TEST_CASE("MaterialPool: Basic Add and Validity") {
   CHECK_FALSE(pool.is_valid(MaterialID::from(999, 0)));
 }
 
-TEST_CASE("MaterialPool: Value accessors and scoped callbacks") {
+TEST_CASE("MaterialPool: get returns the material by reference") {
   ResourcesContext res_ctx;
   MaterialPool pool(res_ctx);
   Material mat;
@@ -32,33 +33,32 @@ TEST_CASE("MaterialPool: Value accessors and scoped callbacks") {
   MaterialID id = pool.add(std::move(mat));
   REQUIRE(pool.is_valid(id));
 
-  SUBCASE("get_property returns property value or fails") {
-    auto r_prop = pool.get_property(id, "roughness");
-    REQUIRE(r_prop.is_ok());
-    CHECK(std::get<float>(r_prop.value()) == 0.5f);
-
-    auto r_vec = pool.get_property(id, "albedo_tint");
-    REQUIRE(r_vec.is_ok());
-    CHECK(std::get<glm::vec4>(r_vec.value()) == glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
-
-    auto r_missing = pool.get_property(id, "non_existent");
-    CHECK_FALSE(r_missing.is_ok());
-
-    auto r_invalid = pool.get_property(MaterialID::INVALID, "roughness");
-    CHECK_FALSE(r_invalid.is_ok());
+  SUBCASE("get returns the stored material") {
+    auto r_material = pool.get(id);
+    REQUIRE(r_material.is_ok());
+    const Material& material = r_material.value();
+    CHECK(material.properties.size() == 2);
+    CHECK(std::get<float>(material.properties.at("roughness")) == 0.5f);
+    CHECK(std::get<glm::vec4>(material.properties.at("albedo_tint")) == glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(material.properties.find("non_existent") == material.properties.end());
   }
 
-  SUBCASE("with_material allows safe inspection") {
-    bool inspected = false;
-    auto r_with = pool.with_material(id, [&](const Material& m) {
-      inspected = true;
-      CHECK(m.properties.size() == 2);
-    });
-    REQUIRE(r_with.is_ok());
-    CHECK(inspected);
+  SUBCASE("get reflects later mutations through a fresh lookup") {
+    REQUIRE(pool.set_property(id, "roughness", 0.25f).is_ok());
+    auto r_material = pool.get(id);
+    REQUIRE(r_material.is_ok());
+    CHECK(std::get<float>(r_material.value().get().properties.at("roughness")) == 0.25f);
+  }
 
-    auto r_with_invalid = pool.with_material(MaterialID::INVALID, [&](const Material&) {});
-    CHECK_FALSE(r_with_invalid.is_ok());
+  SUBCASE("get fails for invalid and destroyed IDs") {
+    CHECK_FALSE(pool.get(MaterialID::INVALID).is_ok());
+    REQUIRE(pool.destroy(id).is_ok());
+    CHECK_FALSE(pool.get(id).is_ok());
+  }
+
+  SUBCASE("get by UUID fails for unknown and nil UUIDs") {
+    CHECK_FALSE(pool.get(UUID{}).is_ok());
+    CHECK_FALSE(pool.get(UUID::generate_v4()).is_ok());
   }
 }
 
@@ -86,13 +86,11 @@ TEST_CASE("MaterialPool: Version increases on set_property and mutators") {
     CHECK(pool.get_version(id).value() == new_version + 1);
 
     // Verify properties were stored
-    auto r_albedo = pool.get_property(id, "albedo");
-    REQUIRE(r_albedo.is_ok());
-    CHECK(std::get<float>(r_albedo.value()) == 1.0f);
-
-    auto r_rough = pool.get_property(id, "roughness");
-    REQUIRE(r_rough.is_ok());
-    CHECK(std::get<float>(r_rough.value()) == 0.5f);
+    auto r_material = pool.get(id);
+    REQUIRE(r_material.is_ok());
+    const Material& material = r_material.value();
+    CHECK(std::get<float>(material.properties.at("albedo")) == 1.0f);
+    CHECK(std::get<float>(material.properties.at("roughness")) == 0.5f);
   }
 
   SUBCASE("set_vertex_shader and set_fragment_shader increment version") {

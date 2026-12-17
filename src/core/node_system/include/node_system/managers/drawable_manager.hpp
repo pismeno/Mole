@@ -11,6 +11,7 @@
 
 #include "node_system/inode_resolver.hpp"
 #include "node_system/node_types.hpp"
+#include "osal/logger.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
 #include "resources/material_pool.hpp"
@@ -88,13 +89,16 @@ public:
         .type = EAssetType::Material
       };
       serialize(re, "material", material);
+      drawable.material_id = MaterialID::INVALID;
       if (!material.uuid.is_nil()) {
-        auto r_mat_asset = asset_manager->acquire<MaterialAsset>(material.uuid);
-        if (r_mat_asset) {
-          auto r_mat_id = material_pool->add(r_mat_asset.value());
-          if (r_mat_id) {
-            drawable.material_id = r_mat_id.value();
-          }
+        // A missing material comes back as a handle to its fallback (acquire_or_fallback logs that), so add only fails
+        // for a null handle
+        AssetHandle<MaterialAsset> material_asset = asset_manager->acquire_or_fallback<MaterialAsset>(material.uuid);
+        auto r_mat_id = material_pool->add(material_asset);
+        if (r_mat_id) {
+          drawable.material_id = r_mat_id.value();
+        } else {
+          logger->error(r_mat_id.failure(), "Failed to add material {} to the material pool", material.uuid.to_string());
         }
       }
     }
@@ -105,6 +109,7 @@ private:
 
   MaterialPool* material_pool;
   AssetManager* asset_manager;
+  Logger* logger;
 };
 
 } // mole

@@ -466,18 +466,14 @@ void VulkanRenderer::record_draws(FrameData& frame, const ActivePass& pass) {
     if (batch.quad_count == 0) continue;
 
     MaterialID batch_mat_id = batch_materials_pool[batch.first_material_offset];
-    auto r_vert = material_pool->get_vertex_shader(batch_mat_id);
-    if (!r_vert) {
-      logger->error(r_vert.failure(), "VulkanRenderer: skipping batch, no vertex shader for material {}", batch_mat_id.id);
+    auto r_material = material_pool->get(batch_mat_id);
+    if (!r_material) {
+      logger->error(r_material.failure(), "VulkanRenderer: skipping batch, can't read material {}", batch_mat_id.id);
       continue;
     }
-    auto r_frag = material_pool->get_fragment_shader(batch_mat_id);
-    if (!r_frag) {
-      logger->error(r_frag.failure(), "VulkanRenderer: skipping batch, no fragment shader for material {}", batch_mat_id.id);
-      continue;
-    }
+    const Material& material = r_material.value();
 
-    auto r_get_pipeline = pipeline_cache->get(r_vert.value(), r_frag.value(), pass.format);
+    auto r_get_pipeline = pipeline_cache->get(material.vertex_shader, material.fragment_shader, pass.format);
     if (!r_get_pipeline) {
       logger->error(r_get_pipeline.failure(), "VulkanRenderer: skipping batch, no pipeline for material {}", batch_mat_id.id);
       continue;
@@ -825,35 +821,49 @@ void VulkanRenderer::build_batches() {
 
   if (pending_commands.empty()) return;
 
-  // 2. Sort all commands for the frame. A material without shaders sorts under key 0; record_draws logs it when drawing.
-  std::stable_sort(pending_commands.begin(), pending_commands.end(), [this](const RenderQuadCommand& a, const RenderQuadCommand& b) {
+  // 2. Resolve each command's shader key once, so the sort below doesn't look materials up per comparison.
+  // An unreadable material sorts and batches under key 0; record_draws logs it when drawing.
+  sorted_commands.clear();
+  sorted_commands.reserve(pending_commands.size());
+  for (uint32_t command_index = 0; command_index < pending_commands.size(); ++command_index) {
+    const RenderQuadCommand& cmd = pending_commands[command_index];
+    CombinedShaderKey shader_key{0, 0};
+    if (auto r_material = material_pool->get(cmd.material_id)) {
+      const Material& material = r_material.value();
+      shader_key = CombinedShaderKey{material.vertex_shader.get_packed_id(), material.fragment_shader.get_packed_id()};
+    }
+    sorted_commands.push_back(SortedCommand{
+      .z_index = cmd.z_index,
+      .shader_key = shader_key,
+      .material_id = cmd.material_id,
+      .command_index = command_index
+    });
+  }
+
+  // 3. Sort: z-index (back to front), then shader, then material (using the underlying 64-bit int for grouping), then submission order.
+  std::sort(sorted_commands.begin(), sorted_commands.end(), [](const SortedCommand& a, const SortedCommand& b) {
     if (a.z_index != b.z_index) {
-      return a.z_index < b.z_index; // Primary: Z-Index (Back to front)
+      return a.z_index < b.z_index;
     }
-
-    auto r_va = material_pool->get_vertex_shader(a.material_id);
-    auto r_fa = material_pool->get_fragment_shader(a.material_id);
-    auto r_vb = material_pool->get_vertex_shader(b.material_id);
-    auto r_fb = material_pool->get_fragment_shader(b.material_id);
-
-    CombinedShaderKey shaders_a{r_va ? r_va.value().get_packed_id() : 0, r_fa ? r_fa.value().get_packed_id() : 0};
-    CombinedShaderKey shaders_b{r_vb ? r_vb.value().get_packed_id() : 0, r_fb ? r_fb.value().get_packed_id() : 0};
-
-    if (shaders_a != shaders_b) {
-      return shaders_a < shaders_b; // Secondary: Shader ID
+    if (a.shader_key != b.shader_key) {
+      return a.shader_key < b.shader_key;
     }
-
-    // Tertiary: Material ID (using the underlying 64-bit int for grouping)
-    return a.material_id.id < b.material_id.id;
+    if (a.material_id.id != b.material_id.id) {
+      return a.material_id.id < b.material_id.id;
+    }
+    return a.command_index < b.command_index;
   });
 
-  // 3. Pre-allocate quad memory to prevent reallocations
+  // 4. Pre-allocate quad memory to prevent reallocations
   quads.reserve(pending_commands.size());
 
   std::optional<CombinedShaderKey> current_shader;
 
-  // 4. Build batches and quads
-  for (const auto& cmd : pending_commands) {
+  // 5. Build batches and quads
+  for (const SortedCommand& sorted : sorted_commands) {
+    const RenderQuadCommand& cmd = pending_commands[sorted.command_index];
+    const CombinedShaderKey& shader_key = sorted.shader_key;
+
     // Resolve Material
     auto r_get_mat_idx = material_handler->get_material_index(cmd.material_id);
     if (!r_get_mat_idx) {
@@ -861,11 +871,6 @@ void VulkanRenderer::build_batches() {
       continue;
     }
     uint32_t gpu_material_index = r_get_mat_idx.value();
-
-    // Missing shaders batch under key 0, same as in the sort above; record_draws logs the failure.
-    auto r_vert = material_pool->get_vertex_shader(cmd.material_id);
-    auto r_frag = material_pool->get_fragment_shader(cmd.material_id);
-    CombinedShaderKey shader_key{r_vert ? r_vert.value().get_packed_id() : 0, r_frag ? r_frag.value().get_packed_id() : 0};
 
     // Check if we need a new batch (only breaks on shader change)
     if (!current_shader.has_value() || shader_key != current_shader.value()) {
@@ -883,7 +888,7 @@ void VulkanRenderer::build_batches() {
 
     RenderBatch& active_batch = batches.back();
 
-    // 5. Track unique materials for this batch using the actual MaterialID
+    // 6. Track unique materials for this batch using the actual MaterialID
     auto mat_start = batch_materials_pool.begin() + active_batch.first_material_offset;
     auto mat_end = batch_materials_pool.end();
 
@@ -899,7 +904,7 @@ void VulkanRenderer::build_batches() {
       active_batch.material_count++;
     }
 
-    // 6. Build the quad
+    // 7. Build the quad
     Quad quad;
     quad.transform[0] = glm::vec2(cmd.transform[0]);
     quad.transform[1] = glm::vec2(cmd.transform[1]);
@@ -913,7 +918,7 @@ void VulkanRenderer::build_batches() {
     active_batch.quad_count++;
   }
 
-  // 7. Clear pending commands so they don't bleed into the next frame
+  // 8. Clear pending commands so they don't bleed into the next frame
   pending_commands.clear();
 }
 

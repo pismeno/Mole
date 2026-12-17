@@ -13,6 +13,7 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "rendering/renderer_types.hpp"
+#include "rendering/vulkan/combined_shader_key.hpp"
 #include "rendering/vulkan/quad.hpp"
 #include "rendering/vulkan/render_batch.hpp"
 #include "rendering/vulkan/vulkan_context.hpp"
@@ -97,6 +98,14 @@ private:
     std::unique_ptr<VulkanRenderTarget> render_target;
   };
 
+  /** @brief A pending command's sort key, resolved once per frame in build_batches. */
+  struct SortedCommand {
+    uint32_t z_index;
+    CombinedShaderKey shader_key;
+    MaterialID material_id;
+    uint32_t command_index;
+  };
+
   struct ActivePass {
     RenderTargetID target;
     vk::Image image;
@@ -147,6 +156,7 @@ private:
   size_t quad_cursor = 0;
 
   std::vector<RenderQuadCommand> pending_commands;
+  std::vector<SortedCommand> sorted_commands;
   std::vector<RenderBatch> batches;
   std::vector<Quad> quads;
   std::vector<MaterialID> batch_materials_pool;

@@ -1,8 +1,7 @@
 #pragma once
 
-#include <concepts>
 #include <cstdint>
-#include <format>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,27 +26,13 @@ public:
   explicit MaterialPool(const ResourcesContext& context);
   ~MaterialPool() = default;
 
-  template <std::invocable<const Material&> TFunction>
-  Result<void> with_material(MaterialID material_id, TFunction&& fn) const {
-    const MaterialEntry* entry = entries.get(material_id);
-    if (!entry) {
-      return mole::fail(std::format("MaterialID {} is invalid", material_id.index()));
-    }
-    std::forward<TFunction>(fn)(entry->material);
-    return mole::ok();
-  }
-
-  template <std::invocable<const Material&> TFunction>
-  Result<void> with_material(UUID uuid, TFunction&& fn) const {
-    return with_material(get_id(uuid), fn);
-  }
-
-  Result<AssetHandle<VertexShaderAsset>> get_vertex_shader(MaterialID material_id) const;
-  Result<AssetHandle<VertexShaderAsset>> get_vertex_shader(UUID uuid) const;
-  Result<AssetHandle<FragmentShaderAsset>> get_fragment_shader(MaterialID material_id) const;
-  Result<AssetHandle<FragmentShaderAsset>> get_fragment_shader(UUID uuid) const;
-  Result<MaterialProperty> get_property(MaterialID material_id, std::string_view property) const;
-  Result<MaterialProperty> get_property(UUID uuid, std::string_view property) const;
+  /**
+   * @brief Returns the material for `material_id`.
+   * The reference stays valid until the next non-const call on the pool (an `add` may reallocate storage); don't store it.
+   */
+  Result<std::reference_wrapper<const Material>> get(MaterialID material_id) const;
+  /** @brief Returns the material for `uuid`. Same lifetime rules as `get(MaterialID)`. */
+  Result<std::reference_wrapper<const Material>> get(UUID uuid) const;
 
   Result<UUID> get_uuid(MaterialID material_id) const;
 
@@ -60,6 +45,11 @@ public:
   Result<MaterialID> get_id(UUID uuid) const;
 
   MaterialID add(Material material);
+  /**
+   * @brief Adds a material linked to `asset`, or returns the existing one for its UUID. Fails only for a null handle:
+   * a missing asset gives a material built from MaterialAsset::FALLBACK that reload_all_from_source fills in once the
+   * asset is reloaded.
+   */
   Result<MaterialID> add(const AssetHandle<MaterialAsset>& asset);
 
   Result<void> set_property(MaterialID material_id, std::string_view property, MaterialProperty value);
@@ -81,67 +71,68 @@ public:
   void clear();
 
   template <CReflector TReflector>
-    requires(TReflector::is_writing())
+  requires(TReflector::is_writing())
   Result<void> save_material(TReflector& re, MaterialID material_id) const {
-    return with_material(material_id, [&](const Material& mat) {
-      UUID vert_uuid = mat.vertex_shader ? mat.vertex_shader.get_uuid() : UUID{};
-      UUID frag_uuid = mat.fragment_shader ? mat.fragment_shader.get_uuid() : UUID{};
+    MOLE_TRY_ASSIGN(const Material& mat, get(material_id));
 
-      serialize(re, "vertex_shader", vert_uuid);
-      serialize(re, "fragment_shader", frag_uuid);
+    UUID vert_uuid = mat.vertex_shader ? mat.vertex_shader.get_uuid() : UUID{};
+    UUID frag_uuid = mat.fragment_shader ? mat.fragment_shader.get_uuid() : UUID{};
 
-      uint32_t prop_count = static_cast<uint32_t>(mat.properties.size());
-      re.begin_array("properties", prop_count);
+    serialize(re, "vertex_shader", vert_uuid);
+    serialize(re, "fragment_shader", frag_uuid);
 
-      for (const auto& [name, prop] : mat.properties) {
-        re.begin_object(nullptr);
-        std::string name_copy = name;
-        serialize(re, "name", name_copy);
+    uint32_t prop_count = static_cast<uint32_t>(mat.properties.size());
+    re.begin_array("properties", prop_count);
 
-        std::visit([&](const auto& val) {
-          using T = std::decay_t<decltype(val)>;
-          if constexpr (std::is_same_v<T, float>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Float;
-            serialize(re, "type", type);
-            float f = val;
-            serialize(re, "value", f);
-          } else if constexpr (std::is_same_v<T, int>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Int;
-            serialize(re, "type", type);
-            int32_t i = static_cast<int32_t>(val);
-            serialize(re, "value", i);
-          } else if constexpr (std::is_same_v<T, glm::vec2>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Vec2;
-            serialize(re, "type", type);
-            glm::vec2 v = val;
-            serialize(re, "value", v);
-          } else if constexpr (std::is_same_v<T, glm::vec3>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Vec3;
-            serialize(re, "type", type);
-            glm::vec3 v = val;
-            serialize(re, "value", v);
-          } else if constexpr (std::is_same_v<T, glm::vec4>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Vec4;
-            serialize(re, "type", type);
-            glm::vec4 v = val;
-            serialize(re, "value", v);
-          } else if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
-            EMaterialPropertyType type = EMaterialPropertyType::Texture;
-            serialize(re, "type", type);
-            UUID tex_uuid = val ? val.get_uuid() : UUID{};
-            serialize(re, "value", tex_uuid);
-          }
-        }, prop);
+    for (const auto& [name, prop] : mat.properties) {
+      re.begin_object(nullptr);
+      std::string name_copy = name;
+      serialize(re, "name", name_copy);
 
-        re.end_object();
-      }
+      std::visit([&](const auto& val) {
+        using T = std::decay_t<decltype(val)>;
+        if constexpr (std::is_same_v<T, float>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Float;
+          serialize(re, "type", type);
+          float f = val;
+          serialize(re, "value", f);
+        } else if constexpr (std::is_same_v<T, int>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Int;
+          serialize(re, "type", type);
+          int32_t i = static_cast<int32_t>(val);
+          serialize(re, "value", i);
+        } else if constexpr (std::is_same_v<T, glm::vec2>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Vec2;
+          serialize(re, "type", type);
+          glm::vec2 v = val;
+          serialize(re, "value", v);
+        } else if constexpr (std::is_same_v<T, glm::vec3>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Vec3;
+          serialize(re, "type", type);
+          glm::vec3 v = val;
+          serialize(re, "value", v);
+        } else if constexpr (std::is_same_v<T, glm::vec4>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Vec4;
+          serialize(re, "type", type);
+          glm::vec4 v = val;
+          serialize(re, "value", v);
+        } else if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
+          EMaterialPropertyType type = EMaterialPropertyType::Texture;
+          serialize(re, "type", type);
+          UUID tex_uuid = val ? val.get_uuid() : UUID{};
+          serialize(re, "value", tex_uuid);
+        }
+      }, prop);
 
-      re.end_array();
-    });
+      re.end_object();
+    }
+
+    re.end_array();
+    return mole::ok();
   }
 
   template <CReflector TReflector>
-    requires(!TReflector::is_writing())
+  requires(!TReflector::is_writing())
   Result<MaterialID> load_material(TReflector& re, UUID material_uuid = {}) {
 
     UUID vert_uuid{};
@@ -204,7 +195,7 @@ public:
           serialize(re, "value", tex_uuid);
           AssetHandle<ImageAsset> tex_handle;
           if (!tex_uuid.is_nil()) {
-            MOLE_TRY_ASSIGN(tex_handle, asset_manager->acquire<ImageAsset>(tex_uuid), "material {}: texture '{}' {}", material_uuid.to_string(), name, tex_uuid.to_string());
+            tex_handle = asset_manager->acquire_or_fallback<ImageAsset>(tex_uuid);
           }
           mat.properties.emplace(name, std::move(tex_handle));
           break;

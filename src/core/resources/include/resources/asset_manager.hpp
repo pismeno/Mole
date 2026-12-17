@@ -16,7 +16,9 @@
 
 namespace mole {
 
+class Failure;
 class IFileSystem;
+class Logger;
 struct ResourcesContext;
 
 /**
@@ -50,6 +52,16 @@ public:
 
     MOLE_TRY_ASSIGN(AssetHandle<T> handle, pool->load(uuid), "asset {}", uuid.to_string());
     return handle;
+  }
+
+  template <std::derived_from<Asset> T>
+  AssetHandle<T> acquire_or_fallback(UUID uuid) {
+    auto r_acquire = acquire<T>(uuid);
+    if (!r_acquire) {
+      log_fallback(r_acquire.failure(), uuid, T::ASSET_TYPE);
+      return get_pool<T>()->acquire_missing(uuid);
+    }
+    return std::move(r_acquire).value();
   }
 
   void unload(UUID uuid);
@@ -99,10 +111,12 @@ private:
   }
 
   Result<AssetHeader> read_asset_header(std::string_view virtual_path);
+  void log_fallback(const Failure& failure, UUID uuid, EAssetType type) const;
 
   std::unordered_map<EAssetType, std::unique_ptr<IAssetPool>> asset_pools;
 
   IFileSystem* file_system;
+  Logger* logger;
 };
 
 } // mole

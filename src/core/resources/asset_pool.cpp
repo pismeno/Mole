@@ -91,11 +91,11 @@ Result<MaterialAsset> AssetPool<MaterialAsset>::parse_asset(std::string_view fil
   serialize(reader, "fragment_shader", frag_uuid);
 
   if (!vert_uuid.is_nil()) {
-    MOLE_TRY_ASSIGN(mat_asset.vertex_shader, asset_manager->acquire<VertexShaderAsset>(vert_uuid), "material {}: vertex shader {}", filepath, vert_uuid.to_string());
+    mat_asset.vertex_shader = asset_manager->acquire_or_fallback<VertexShaderAsset>(vert_uuid);
   }
 
   if (!frag_uuid.is_nil()) {
-    MOLE_TRY_ASSIGN(mat_asset.fragment_shader, asset_manager->acquire<FragmentShaderAsset>(frag_uuid), "material {}: fragment shader {}", filepath, frag_uuid.to_string());
+    mat_asset.fragment_shader = asset_manager->acquire_or_fallback<FragmentShaderAsset>(frag_uuid);
   }
 
   uint32_t prop_count = 0;
@@ -144,7 +144,7 @@ Result<MaterialAsset> AssetPool<MaterialAsset>::parse_asset(std::string_view fil
         serialize(reader, "value", tex_uuid);
         AssetHandle<ImageAsset> tex_handle;
         if (!tex_uuid.is_nil()) {
-          MOLE_TRY_ASSIGN(tex_handle, asset_manager->acquire<ImageAsset>(tex_uuid), "material {}: texture '{}' {}", filepath, name, tex_uuid.to_string());
+          tex_handle = asset_manager->acquire_or_fallback<ImageAsset>(tex_uuid);
         }
         mat_asset.properties.emplace(name, std::move(tex_handle));
         break;

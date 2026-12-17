@@ -49,23 +49,31 @@ public:
 
     MOLE_TRY_ASSIGN(T asset, load_asset_from_file(uuid));
 
-    // I/O succeeded: now acquire/allocate an index safely
-    uint32_t index;
-    if (!free_indices.empty()) {
-      index = free_indices.back();
-      free_indices.pop_back();
-    } else {
-      index = static_cast<uint32_t>(assets.size());
-      assets.emplace_back();
-      uuids.emplace_back();
-    }
-
+    // I/O succeeded: only now take a slot, so a failed load leaves the pool untouched
+    uint32_t index = allocate_slot(uuid);
     assets[index].asset = std::move(asset);
-    uuids[index] = uuid;
-    cache.try_emplace(uuids[index], index);
-    assets[index].ref_count = 1;
     assets[index].state = EAssetState::Loaded; // a reused slot is still Unloaded from release()
 
+    return AssetHandle<T>(this, index, assets[index].generation);
+  }
+
+  /**
+   * @brief Handle to uuid without reading anything from disk. An entry already in the pool gets another reference;
+   * otherwise a new entry is registered as MissingOnDisk, which resolves to T::FALLBACK until reload(uuid) finds the
+   * cooked asset. For callers that fall back after a failed load (AssetManager::acquire_or_fallback). The handle's
+   * is_valid() is false while the entry is missing.
+   */
+  AssetHandle<T> acquire_missing(UUID uuid) {
+    auto it = cache.find(uuid);
+    if (it != cache.end()) {
+      uint32_t index = it->second;
+      assets[index].ref_count++;
+      return AssetHandle<T>(this, index, assets[index].generation);
+    }
+
+    // The slot's asset is a default T{} (new, or reset by release()), and resolve() returns the fallback anyway
+    uint32_t index = allocate_slot(uuid);
+    assets[index].state = EAssetState::MissingOnDisk;
     return AssetHandle<T>(this, index, assets[index].generation);
   }
 
@@ -182,6 +190,24 @@ private:
     uint32_t version = 0;
     EAssetState state = EAssetState::Loaded;
   };
+
+  /** @brief Takes a free slot (or appends one) for uuid with one reference and registers it in the cache. The caller sets the asset and state. */
+  uint32_t allocate_slot(UUID uuid) {
+    uint32_t index;
+    if (!free_indices.empty()) {
+      index = free_indices.back();
+      free_indices.pop_back();
+    } else {
+      index = static_cast<uint32_t>(assets.size());
+      assets.emplace_back();
+      uuids.emplace_back();
+    }
+
+    uuids[index] = uuid;
+    cache.try_emplace(uuids[index], index);
+    assets[index].ref_count = 1;
+    return index;
+  }
 
   std::vector<AssetSlot> assets;
   T fallback_asset = T::FALLBACK;

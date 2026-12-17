@@ -1,6 +1,7 @@
 #include "resources/material_pool.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -49,8 +50,10 @@ MaterialID MaterialPool::add(Material material) {
 }
 
 Result<MaterialID> MaterialPool::add(const AssetHandle<MaterialAsset>& asset) {
-  if (!asset.is_valid()) {
-    return mole::fail("Invalid MaterialAsset handle");
+  // A missing asset is accepted: it resolves to MaterialAsset::FALLBACK, and reload_all_from_source syncs the real
+  // data once a reload brings the asset back.
+  if (asset.is_null()) {
+    return mole::fail("Null MaterialAsset handle");
   }
 
   UUID uuid = asset.get_uuid();
@@ -79,51 +82,18 @@ Result<MaterialID> MaterialPool::add(const AssetHandle<MaterialAsset>& asset) {
   return id;
 }
 
-Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(MaterialID material_id) const {
+Result<std::reference_wrapper<const Material>> MaterialPool::get(MaterialID material_id) const {
   const MaterialEntry* entry = entries.get(material_id);
   if (!entry) {
     return mole::fail("MaterialID is invalid");
   }
-  return entry->material.vertex_shader;
+  return std::cref(entry->material);
 }
 
-Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(UUID uuid) const {
+Result<std::reference_wrapper<const Material>> MaterialPool::get(UUID uuid) const {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  MOLE_TRY_ASSIGN(AssetHandle<VertexShaderAsset> shader, get_vertex_shader(material_id), "material {}", uuid.to_string());
-  return shader;
-}
-
-Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(MaterialID material_id) const {
-  const MaterialEntry* entry = entries.get(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  return entry->material.fragment_shader;
-}
-
-Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(UUID uuid) const {
-  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  MOLE_TRY_ASSIGN(AssetHandle<FragmentShaderAsset> shader, get_fragment_shader(material_id), "material {}", uuid.to_string());
-  return shader;
-}
-
-Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std::string_view property) const {
-  const MaterialEntry* entry = entries.get(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  const auto& props = entry->material.properties;
-  auto it = props.find(property);
-  if (it == props.end()) {
-    return mole::fail("Property not found");
-  }
-  return it->second;
-}
-
-Result<MaterialProperty> MaterialPool::get_property(UUID uuid, std::string_view property) const {
-  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  MOLE_TRY_ASSIGN(MaterialProperty value, get_property(material_id, property), "material {}", uuid.to_string());
-  return value;
+  MOLE_TRY_ASSIGN(const Material& material, get(material_id), "material {}", uuid.to_string());
+  return std::cref(material);
 }
 
 Result<UUID> MaterialPool::get_uuid(MaterialID material_id) const {

@@ -29,12 +29,10 @@ Result<PackedMaterial> PackedMaterialCache::get(MaterialID material_id) {
   uint32_t index = material_id.index();
   uint32_t pool_generation = material_id.generation();
   MOLE_TRY_ASSIGN(uint32_t pool_version, material_pool->get_version(material_id));
+  MOLE_TRY_ASSIGN(const Material& material, material_pool->get(material_id));
 
-  MOLE_TRY_ASSIGN(AssetHandle<VertexShaderAsset> vert, material_pool->get_vertex_shader(material_id));
-  MOLE_TRY_ASSIGN(AssetHandle<FragmentShaderAsset> frag, material_pool->get_fragment_shader(material_id));
-
-  uint32_t vert_version = vert.get_version();
-  uint32_t frag_version = frag.get_version();
+  uint32_t vert_version = material.vertex_shader.get_version();
+  uint32_t frag_version = material.fragment_shader.get_version();
 
   if (index >= cache.size()) {
     cache.resize(index + 1);
@@ -43,9 +41,9 @@ Result<PackedMaterial> PackedMaterialCache::get(MaterialID material_id) {
   CacheEntry& entry = cache[index];
 
   if (!entry.is_valid || entry.generation != pool_generation || entry.version < pool_version || entry.vert_shader_version < vert_version || entry.frag_shader_version < frag_version) {
-    MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_registry->get(frag), "material {}", material_id.id);
+    MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_registry->get(material.fragment_shader), "material {}", material_id.id);
 
-    MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) { entry.packed_data = material_packer->pack(material, layout); }));
+    entry.packed_data = material_packer->pack(material, layout);
 
     entry.generation = pool_generation;
     entry.version = pool_version;

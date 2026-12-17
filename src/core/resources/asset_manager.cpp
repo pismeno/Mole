@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "osal/ifile_system.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/result.hpp"
@@ -16,7 +17,12 @@
 namespace mole {
 
 AssetManager::AssetManager(const ResourcesContext& context) :
-  file_system(context.os_context->file_system) {}
+  file_system(context.os_context->file_system),
+  logger(context.os_context->logger) {}
+
+void AssetManager::log_fallback(const Failure& failure, UUID uuid, EAssetType type) const {
+  logger->warn(failure, "Failed to acquire asset {} (type {}), using its fallback until it can be reloaded", uuid.to_string(), static_cast<int>(type));
+}
 
 Result<std::unique_ptr<AssetManager>> AssetManager::create(const ResourcesContext& context) {
   return std::unique_ptr<AssetManager>(new AssetManager(context));

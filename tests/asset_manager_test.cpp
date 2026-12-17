@@ -200,3 +200,85 @@ TEST_CASE("AssetManager: an asset loaded into a released slot is valid") {
 
   std::filesystem::remove_all(temp_dir);
 }
+
+TEST_CASE("AssetManager: acquire_or_fallback registers a missing asset that reload brings back") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_asset_mgr_fallback_test";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir);
+  fs->mount("assets", temp_dir);
+
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
+  auto r_mgr = AssetManager::create(res_ctx);
+  REQUIRE(r_mgr.is_ok());
+  auto mgr = std::move(r_mgr).value();
+
+  const UUID test_uuid = UUID::generate_v4();
+
+  // Nothing on disk: a handle to a pool entry that resolves to the fallback. Never a null handle, so callers like
+  // MaterialPool::add (which rejects only null handles) can rely on it
+  AssetHandle<TextAsset> handle = mgr->acquire_or_fallback<TextAsset>(test_uuid);
+  CHECK_FALSE(handle.is_valid());
+  CHECK_FALSE(handle.is_null());
+  CHECK(handle.get_uuid() == test_uuid);
+  CHECK(handle->as_string_view() == TextAsset::FALLBACK.as_string_view());
+  CHECK(mgr->contains(test_uuid, EAssetType::Text));
+
+  // A second fallback acquire shares the entry instead of registering another one
+  AssetHandle<TextAsset> second = mgr->acquire_or_fallback<TextAsset>(test_uuid);
+  CHECK(second == handle);
+
+  // The cooked file appears (cooked, restored from the trash): reload swaps the real asset in for every handle
+  std::string payload = "Back again";
+  AssetHeader header{
+    .magic = {'M', 'O', 'L', 'E'},
+    .version = ASSET_CURRENT_VERSION,
+    .asset_type = EAssetType::Text,
+    .payload_size = static_cast<uint32_t>(payload.size())
+  };
+  {
+    std::ofstream ofs(temp_dir / (test_uuid.to_string() + ".asset"), std::ios::binary);
+    ofs.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    ofs.write(payload.data(), payload.size());
+  }
+  REQUIRE(mgr->reload(test_uuid).is_ok());
+  CHECK(handle.is_valid());
+  CHECK(handle->as_string_view() == "Back again");
+  CHECK(second->as_string_view() == "Back again");
+  CHECK(handle.get_version() == 1);
+
+  // Releasing every handle frees the entry
+  handle = {};
+  second = {};
+  CHECK_FALSE(mgr->contains(test_uuid, EAssetType::Text));
+
+  std::filesystem::remove_all(temp_dir);
+}
+
+TEST_CASE("AssetHandle: a null handle resolves to the fallback") {
+  AssetHandle<FragmentShaderAsset> handle;
+  CHECK(handle.is_null());
+  CHECK_FALSE(handle.is_valid());
+  CHECK(&handle.get() == &FragmentShaderAsset::FALLBACK);
+  CHECK(handle->get_size_bytes() == FragmentShaderAsset::FALLBACK.get_size_bytes());
+  CHECK(handle.get_version() == 0);
+  CHECK(handle.get_uuid().is_nil());
+
+  SUBCASE("copies and moved-from handles stay null") {
+    AssetHandle<FragmentShaderAsset> copy = handle;
+    CHECK(copy.is_null());
+    AssetHandle<FragmentShaderAsset> moved = std::move(copy);
+    CHECK(moved.is_null());
+    CHECK(copy.is_null());
+  }
+}

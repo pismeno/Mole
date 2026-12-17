@@ -8,6 +8,7 @@
 
 #include "node_system/node_system_context.hpp"
 #include "node_system/node_types.hpp"
+#include "osal/os_context.hpp"
 #include "resources/material_types.hpp"
 #include "resources/resources_context.hpp"
 #include "utils/result.hpp"
@@ -16,7 +17,8 @@ namespace mole {
 
 DrawableManager::DrawableManager(const NodeSystemContext& context) :
   material_pool(context.resources_context->material_pool),
-  asset_manager(context.resources_context->asset_manager) {
+  asset_manager(context.resources_context->asset_manager),
+  logger(context.resources_context->os_context->logger) {
   drawables.resize(MAX_ACTIVE_NODES, Drawable{});
 }
 
