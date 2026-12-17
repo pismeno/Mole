@@ -11,6 +11,8 @@
 
 #include <imgui.h>
 
+#include "editor/command_history.hpp"
+#include "editor/command_timeline.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/ieditor_panel.hpp"
 #include "editor/panels/asset_browser_panel.hpp"
@@ -47,12 +49,18 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 
   state->project = std::move(project);
   state->project_assets = std::make_unique<ProjectAssets>(context);
+  state->command_timeline = std::make_unique<CommandTimeline>();
+  state->asset_history = std::make_unique<CommandHistory>(state->command_timeline.get());
 
   IFileSystem* file_system = context.os_context->file_system;
 
   std::filesystem::path project_location = state->project->get_location();
   file_system->mount("project", project_location);
   file_system->mount("assets", project_location / "cache");
+
+  // Left over from a previous session that didn't close cleanly; nothing can restore it anymore. Before the sync below,
+  // which would otherwise treat the trashed .asset files as stale
+  MOLE_TRY(state->project_assets->clear_trash());
 
   MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get()));
 
@@ -80,14 +88,14 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels() {
-  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get()));
   panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();
 }
 
 Result<std::unique_ptr<SceneSession>> WorkspaceState::create_scene_session(std::string_view path) {
-  MOLE_TRY_ASSIGN(std::unique_ptr<SceneSession> session, SceneSession::create(*context, project_assets.get(), std::string(path)), "scene {}", path);
+  MOLE_TRY_ASSIGN(std::unique_ptr<SceneSession> session, SceneSession::create(*context, project_assets.get(), command_timeline.get(), asset_history.get(), std::string(path)), "scene {}", path);
 
   return std::move(session);
 }

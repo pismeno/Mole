@@ -29,6 +29,12 @@ Result<void> render_action_menu_item(ActionRegistry& action_registry, std::strin
   return mole::ok();
 }
 
+/** @brief A menu item for an action that needs a dialog first: labelled and enabled by the action, but returns whether it was clicked instead of queueing it. */
+Result<bool> render_dialog_menu_item(ActionRegistry& action_registry, std::string_view action_id, const ActionContext& action_context) {
+  MOLE_TRY_ASSIGN(const Action& action, action_registry.find(action_id));
+  return ImGui::MenuItem(std::string(action.label).c_str(), nullptr, false, action.enabled(action_context));
+}
+
 } // anonymous
 
 Result<void> render_node_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
@@ -51,9 +57,13 @@ Result<void> render_node_menu(ActionRegistry& action_registry, const ActionConte
   return mole::ok();
 }
 
-Result<void> render_asset_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
+Result<EAssetMenuRequest> render_asset_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
   MOLE_TRY(render_action_menu_item(action_registry, ASSET_OPEN, action_context));
-  return mole::ok();
+  ImGui::Separator();
+
+  MOLE_TRY_ASSIGN(bool rename_clicked, render_dialog_menu_item(action_registry, ASSET_RENAME, action_context));
+  MOLE_TRY(render_action_menu_item(action_registry, ASSET_DELETE, action_context));
+  return rename_clicked ? EAssetMenuRequest::RENAME : EAssetMenuRequest::NONE;
 }
 
 } // mole

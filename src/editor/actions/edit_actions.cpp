@@ -4,8 +4,7 @@
 #include <span>
 
 #include "editor/actions/action.hpp"
-#include "editor/command_history.hpp"
-#include "editor/scene_context.hpp"
+#include "editor/command_timeline.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -13,20 +12,20 @@ namespace mole {
 namespace {
 
 bool can_undo(const ActionContext& context) {
-  return context.scene_context && context.scene_context->command_history->can_undo();
+  return context.command_timeline && context.command_timeline->can_undo();
 }
 
 Result<void> undo(const ActionContext& context) {
-  MOLE_TRY(context.scene_context->command_history->undo());
+  MOLE_TRY(context.command_timeline->undo());
   return mole::ok();
 }
 
 bool can_redo(const ActionContext& context) {
-  return context.scene_context && context.scene_context->command_history->can_redo();
+  return context.command_timeline && context.command_timeline->can_redo();
 }
 
 Result<void> redo(const ActionContext& context) {
-  MOLE_TRY(context.scene_context->command_history->redo());
+  MOLE_TRY(context.command_timeline->redo());
   return mole::ok();
 }
 

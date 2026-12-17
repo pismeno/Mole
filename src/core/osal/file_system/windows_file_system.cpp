@@ -2,8 +2,10 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #define WIN32_LEAN_AND_MEAN
@@ -265,6 +267,31 @@ Result<void> WindowsFileSystem::make_file(std::string_view virtual_path) {
 
   if (!file.is_valid()) {
     return fail("Failed to create file: " + resolved.string());
+  }
+
+  return ok();
+}
+
+Result<void> WindowsFileSystem::rename(std::string_view from_virtual_path, std::string_view to_virtual_path) {
+  MOLE_TRY_ASSIGN(std::filesystem::path from, resolve(from_virtual_path), "{}", from_virtual_path);
+  MOLE_TRY_ASSIGN(std::filesystem::path to, resolve(to_virtual_path), "{}", to_virtual_path);
+
+  // No MOVEFILE_REPLACE_EXISTING (an existing destination fails) and no MOVEFILE_COPY_ALLOWED (same volume only)
+  if (!MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), 0)) {
+    return fail(std::format("Failed to rename '{}' to '{}' (Win32 error {})", from.string(), to.string(), GetLastError()));
+  }
+
+  return ok();
+}
+
+Result<void> WindowsFileSystem::make_dirs(std::string_view virtual_path) {
+  MOLE_TRY_ASSIGN(std::filesystem::path resolved, resolve(virtual_path), "{}", virtual_path);
+
+  // The error_code overload never throws; it reports an existing directory as success
+  std::error_code error;
+  std::filesystem::create_directories(resolved, error);
+  if (error) {
+    return fail(std::format("Failed to create directory '{}': {}", resolved.string(), error.message()));
   }
 
   return ok();

@@ -19,6 +19,8 @@ add_executable(MoleTests
         node_operations_test.cpp
         action_registry_test.cpp
         project_assets_test.cpp
+        command_timeline_test.cpp
+        asset_commands_test.cpp
 )
 
 # Editor command code only depends on MoleCore, so it is compiled into the tests directly (no ImGui, no Vulkan)
@@ -27,6 +29,7 @@ target_sources(MoleTests
         PRIVATE
         ${MOLE_EDITOR_DIR}/asset_tree.cpp
         ${MOLE_EDITOR_DIR}/command_history.cpp
+        ${MOLE_EDITOR_DIR}/command_timeline.cpp
         ${MOLE_EDITOR_DIR}/node_operations.cpp
         ${MOLE_EDITOR_DIR}/scene_document.cpp
         ${MOLE_EDITOR_DIR}/scene_selection.cpp
@@ -39,6 +42,8 @@ target_sources(MoleTests
         ${MOLE_EDITOR_DIR}/commands/destroy_node_command.cpp
         ${MOLE_EDITOR_DIR}/commands/reparent_node_command.cpp
         ${MOLE_EDITOR_DIR}/commands/create_node_command.cpp
+        ${MOLE_EDITOR_DIR}/commands/rename_asset_command.cpp
+        ${MOLE_EDITOR_DIR}/commands/delete_asset_command.cpp
         ${MOLE_EDITOR_DIR}/project_assets.cpp
 )
 

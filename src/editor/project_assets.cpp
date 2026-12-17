@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -29,6 +30,9 @@ namespace mole {
 namespace {
 
 constexpr std::string_view ASSETS_ROOT = "project://assets/";
+constexpr std::string_view META_SUFFIX = ".meta";
+/** @brief Deleted entries wait here for undo. In the cache, which is project-local and never part of the asset tree. */
+constexpr std::string_view TRASH_DIR = "assets://trash";
 
 std::string to_asset_path(std::string_view path) {
   return std::string(ASSETS_ROOT).append(path);
@@ -47,6 +51,20 @@ Result<std::string> to_checked_asset_path(std::string_view path) {
   }
 
   return to_asset_path(path);
+}
+
+/** @brief Checks a new file or folder name: a bare name Windows accepts, never a .meta file. */
+Result<void> check_entry_name(std::string_view name) {
+  if (name.empty()) return mole::fail("Name is empty");
+  if (name == "." || name == "..") return mole::fail(std::format("'{}' is not a valid name", name));
+  for (char c : name) {
+    if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos) {
+      return mole::fail(std::format("Name '{}' contains a character that file names can't contain", name));
+    }
+  }
+  if (name.back() == '.' || name.back() == ' ') return mole::fail(std::format("Name '{}' must not end with a dot or a space", name));
+  if (name.ends_with(META_SUFFIX)) return mole::fail(std::format("Name '{}' is a .meta file, not an asset", name));
+  return mole::ok();
 }
 
 /** @brief Joins a relative folder path and an entry name with '/', the root folder being "". */
@@ -250,33 +268,204 @@ Result<std::filesystem::path> ProjectAssets::get_real_path(std::string_view path
 
 Result<void> ProjectAssets::remove(std::string_view path) const {
   MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(remove_entry(asset_path), "asset {}", path);
+  return mole::ok();
+}
 
-  // Attempt to clean up meta file and cooked assets if meta exists
-  if (auto r_json = read_meta_json(asset_path)) {
-    if (auto r_cooked_assets = parse_cooked_assets(r_json.value())) {
-      for (const AssetRef& cooked_asset : r_cooked_assets.value()) {
-        asset_manager->unload(cooked_asset.uuid);
+Result<void> ProjectAssets::remove_entry(const std::string& virtual_path) const {
+  MOLE_TRY_ASSIGN(bool is_folder, file_system->is_dir(virtual_path));
+  if (is_folder) {
+    MOLE_TRY(remove_folder(virtual_path));
+  } else {
+    MOLE_TRY(remove_file(virtual_path));
+  }
+  return mole::ok();
+}
 
-        auto r_remove_cooked = file_system->remove("assets://" + cooked_asset.uuid.to_string() + ".asset");
-        if (!r_remove_cooked) {
-          logger->warn(r_remove_cooked.failure(), "Failed to remove cooked asset '{}'", cooked_asset.uuid.to_string());
+Result<void> ProjectAssets::remove_file(const std::string& asset_path) const {
+  MOLE_TRY_ASSIGN(bool source_exists, file_system->exists(asset_path));
+  // The source goes first: if it can't be deleted, it keeps its .meta and with it the UUIDs that references use.
+  // A missing source is the documented FileWatcher path (it reports the delete after the fact), only the rest is left
+  if (source_exists) {
+    MOLE_TRY(file_system->remove(asset_path));
+  }
+  remove_meta_and_cooked(asset_path);
+  return mole::ok();
+}
+
+Result<void> ProjectAssets::remove_folder(const std::string& asset_path) const {
+  MOLE_TRY_ASSIGN(std::vector<DirEntry> entries, file_system->list_dir(asset_path));
+  std::unordered_set<std::string_view> names;
+  for (const DirEntry& entry : entries) {
+    names.insert(entry.name);
+  }
+
+  // Independent entries: each failure is logged with its path, the folder itself then fails to delete as it isn't empty
+  for (const DirEntry& entry : entries) {
+    const std::string entry_path = asset_path + "/" + entry.name;
+    Result<void> r_remove;
+    switch (entry.type) {
+      case EDirEntryType::DIRECTORY:
+        r_remove = remove_folder(entry_path);
+        break;
+      case EDirEntryType::LINK:
+        // Deletes only the link, never what it points to
+        r_remove = file_system->remove(entry_path);
+        break;
+      case EDirEntryType::FILE:
+        if (!entry.name.ends_with(META_SUFFIX)) {
+          r_remove = remove_file(entry_path);
+        } else if (!names.contains(std::string_view(entry.name).substr(0, entry.name.size() - META_SUFFIX.size()))) {
+          // An orphaned .meta; one with a source file is deleted together with it
+          remove_meta_and_cooked(entry_path.substr(0, entry_path.size() - META_SUFFIX.size()));
         }
+        break;
+    }
+    if (!r_remove) {
+      logger->error(r_remove.failure(), "Failed to delete '{}'", entry_path);
+    }
+  }
+
+  MOLE_TRY(file_system->remove(asset_path));
+  return mole::ok();
+}
+
+void ProjectAssets::remove_meta_and_cooked(const std::string& asset_path) const {
+  // No .meta (or an unreadable one) is the documented normal path: there is nothing cooked to clean up
+  auto r_json = read_meta_json(asset_path);
+  if (!r_json) return;
+
+  if (auto r_cooked_assets = parse_cooked_assets(r_json.value())) {
+    for (const AssetRef& cooked_asset : r_cooked_assets.value()) {
+      asset_manager->unload(cooked_asset.uuid);
+
+      auto r_remove_cooked = file_system->remove("assets://" + cooked_asset.uuid.to_string() + ".asset");
+      if (!r_remove_cooked) {
+        logger->warn(r_remove_cooked.failure(), "Failed to remove cooked asset '{}'", cooked_asset.uuid.to_string());
       }
     }
+  }
 
-    auto r_remove_meta = file_system->remove(asset_path + ".meta");
-    if (!r_remove_meta) {
-      logger->warn(r_remove_meta.failure(), "Failed to remove meta file '{}.meta'", asset_path);
+  auto r_remove_meta = file_system->remove(asset_path + std::string(META_SUFFIX));
+  if (!r_remove_meta) {
+    logger->warn(r_remove_meta.failure(), "Failed to remove meta file '{}.meta'", asset_path);
+  }
+}
+
+Result<void> ProjectAssets::rename(std::string_view path, std::string_view new_name) const {
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(check_entry_name(new_name), "renaming asset {}", path);
+
+  size_t slash = path.rfind('/');
+  std::string new_path = join(slash == std::string_view::npos ? std::string_view() : path.substr(0, slash), new_name);
+  if (new_path == path) return mole::ok();
+  MOLE_TRY_ASSIGN(std::string new_asset_path, to_checked_asset_path(new_path));
+  MOLE_TRY(move_entry(asset_path, new_asset_path), "asset {}", path);
+  return mole::ok();
+}
+
+Result<std::string> ProjectAssets::move_to_trash(std::string_view path) const {
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(file_system->make_dirs(TRASH_DIR));
+  // A fresh name for every trashed entry, so the same path can be in the trash several times
+  std::string trash_path = std::string(TRASH_DIR) + "/" + UUID::generate_v4().to_string();
+  MOLE_TRY(move_entry(asset_path, trash_path), "asset {}", path);
+
+  // The cooked assets stay on disk for restore_from_trash; until then the asset is missing, like a deleted one
+  std::vector<AssetRef> cooked;
+  collect_cooked(trash_path, cooked);
+  for (const AssetRef& asset : cooked) {
+    asset_manager->unload(asset.uuid, asset.type);
+  }
+  return trash_path;
+}
+
+Result<void> ProjectAssets::restore_from_trash(std::string_view trash_path, std::string_view path) const {
+  MOLE_TRY_ASSIGN(std::string asset_path, to_checked_asset_path(path));
+  MOLE_TRY(move_entry(std::string(trash_path), asset_path), "asset {}", path);
+
+  // Assets in use were marked missing by move_to_trash, bring them back; the others load on first use
+  std::vector<AssetRef> cooked;
+  collect_cooked(asset_path, cooked);
+  for (const AssetRef& asset : cooked) {
+    if (!asset_manager->contains(asset.uuid, asset.type)) continue;
+    auto r_reload = asset_manager->reload(asset.uuid, asset.type);
+    if (!r_reload) {
+      logger->warn(r_reload.failure(), "Failed to reload restored asset {} ({})", path, asset.uuid.to_string());
     }
   }
+  return mole::ok();
+}
 
-  // Finally, remove the asset itself
-  auto r_remove_asset = file_system->remove(asset_path);
-  if (!r_remove_asset) {
-    logger->warn(r_remove_asset.failure(), "Failed to remove asset '{}'", asset_path);
+void ProjectAssets::purge_from_trash(std::string_view trash_path) const {
+  auto r_purge = remove_entry(std::string(trash_path));
+  if (!r_purge) {
+    logger->error(r_purge.failure(), "Failed to purge '{}' from the trash", trash_path);
+  }
+}
+
+Result<void> ProjectAssets::clear_trash() const {
+  MOLE_TRY_ASSIGN(bool has_trash, file_system->exists(TRASH_DIR));
+  if (!has_trash) return mole::ok();
+  MOLE_TRY(remove_folder(std::string(TRASH_DIR)), "trash");
+  return mole::ok();
+}
+
+void ProjectAssets::refresh_asset_tree() {
+  // Keeping the old tree is the fallback: the FileWatcher rebuilds it again on its next change
+  auto r_rebuild = rebuild_asset_tree();
+  if (!r_rebuild) {
+    logger->warn(r_rebuild.failure(), "Failed to refresh the asset tree");
+  }
+}
+
+Result<void> ProjectAssets::move_entry(const std::string& from, const std::string& to) const {
+  MOLE_TRY_ASSIGN(bool is_folder, file_system->is_dir(from));
+  MOLE_TRY_ASSIGN(bool has_meta, file_system->exists(from + std::string(META_SUFFIX)));
+  // A folder's .meta files move with it
+  MOLE_TRY(file_system->rename(from, to));
+  if (is_folder || !has_meta) return mole::ok();
+
+  auto r_move_meta = file_system->rename(from + std::string(META_SUFFIX), to + std::string(META_SUFFIX));
+  if (!r_move_meta) {
+    // Move the source back so it stays next to its .meta, and with it the UUIDs that references use
+    auto r_move_back = file_system->rename(to, from);
+    if (!r_move_back) {
+      logger->error(r_move_back.failure(), "Failed to move '{}' back to '{}' after its .meta could not be moved", to, from);
+    }
+    MOLE_TRY(std::move(r_move_meta));
+  }
+  return mole::ok();
+}
+
+void ProjectAssets::collect_cooked(const std::string& virtual_path, std::vector<AssetRef>& cooked) const {
+  auto append_from_meta = [&](const std::string& source_path) {
+    // No .meta (or an unreadable one) is the documented normal path: nothing was cooked
+    if (auto r_json = read_meta_json(source_path)) {
+      if (auto r_cooked = parse_cooked_assets(r_json.value())) {
+        cooked.insert(cooked.end(), r_cooked.value().begin(), r_cooked.value().end());
+      }
+    }
+  };
+
+  auto r_is_folder = file_system->is_dir(virtual_path);
+  if (!r_is_folder || !r_is_folder.value()) {
+    append_from_meta(virtual_path);
+    return;
   }
 
-  return mole::ok();
+  auto r_list = file_system->list_dir(virtual_path);
+  if (!r_list) {
+    logger->warn(r_list.failure(), "Failed to list '{}' for its cooked assets", virtual_path);
+    return;
+  }
+  for (const DirEntry& entry : r_list.value()) {
+    if (entry.type == EDirEntryType::DIRECTORY) {
+      collect_cooked(virtual_path + "/" + entry.name, cooked);
+    } else if (entry.type == EDirEntryType::FILE && entry.name.ends_with(META_SUFFIX)) {
+      append_from_meta(virtual_path + "/" + entry.name.substr(0, entry.name.size() - META_SUFFIX.size()));
+    }
+  }
 }
 
 Result<void> ProjectAssets::write_bytes(std::string_view path, const std::vector<uint8_t>& bytes) const {

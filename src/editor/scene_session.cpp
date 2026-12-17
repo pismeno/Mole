@@ -30,13 +30,15 @@ namespace mole {
 
 SceneSession::~SceneSession() = default;
 
-SceneSession::SceneSession(const EditorContext& context, ProjectAssets* project_assets) :
+SceneSession::SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history) :
   project_assets(project_assets),
+  command_timeline(command_timeline),
+  asset_history(asset_history),
   editor_context(&context),
   action_registry(context.action_registry) {}
 
-Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
-  std::unique_ptr<SceneSession> session(new SceneSession(context, project_assets));
+Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history, std::string scene_asset_path) {
+  std::unique_ptr<SceneSession> session(new SceneSession(context, project_assets, command_timeline, asset_history));
   const NodeSystemContext& node_system_context = *context.node_system_context;
 
   // The document owns the scene, so it comes first: everything below captures scene_context.scene
@@ -44,7 +46,7 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
   session->selection = std::make_unique<SceneSelection>();
   session->read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
   session->write_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonWriteReflector>();
-  session->command_history = std::make_unique<CommandHistory>();
+  session->command_history = std::make_unique<CommandHistory>(command_timeline);
 
   SceneContext& scene_context = session->scene_context;
   scene_context = SceneContext{
@@ -83,6 +85,8 @@ Result<void> SceneSession::handle_shortcuts() {
     .editor_context = *editor_context,
     .project_assets = project_assets,
     .scene_context = &scene_context,
+    .command_timeline = command_timeline,
+    .asset_history = asset_history,
     .node = selection->get_selected()
   };
 

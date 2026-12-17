@@ -1,13 +1,17 @@
 #include "editor/panels/asset_browser_panel.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <imgui.h>
 
 #include "editor/actions/action.hpp"
+#include "editor/actions/action_registry.hpp"
+#include "editor/actions/asset_actions.hpp"
 #include "editor/asset_tree.hpp"
 #include "editor/asset_type_name.hpp"
 #include "editor/context_menus.hpp"
@@ -24,6 +28,14 @@ namespace mole {
 namespace {
 
 constexpr int LEAF_ROW_FLAGS = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+constexpr const char* RENAME_POPUP = "Rename Asset";
+constexpr float DIALOG_INPUT_WIDTH = 300.0f;
+
+/** @brief Last element of a '/'-separated asset path. */
+std::string_view entry_name(std::string_view path) {
+  const size_t slash = path.rfind('/');
+  return slash == std::string_view::npos ? path : path.substr(slash + 1);
+}
 
 /** @brief Draws dimmed status text after the last item on the same line, as the row's second column. */
 void draw_status(const char* text) {
@@ -45,8 +57,9 @@ void draw_asset_drag_source(const AssetRef& asset, const std::string& preview) {
 
 } // anonymous
 
-AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets) :
+AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history) :
   project_assets(project_assets),
+  asset_history(asset_history),
   editor_context(&context),
   action_registry(context.action_registry) {}
 
@@ -57,6 +70,7 @@ ActionContext AssetBrowserPanel::make_action_context(std::string_view asset_path
     .editor_context = *editor_context,
     .project_assets = project_assets,
     .scene_context = nullptr,
+    .asset_history = asset_history,
     .asset_path = asset_path
   };
 }
@@ -64,7 +78,55 @@ ActionContext AssetBrowserPanel::make_action_context(std::string_view asset_path
 Result<void> AssetBrowserPanel::render_context_menu(std::string_view asset_path) {
   // BeginPopupContextItem acts on the last item, which must have an ID: call it before draw_status (TextDisabled has none)
   if (ImGuiPopupContextItemScope popup{}) {
-    MOLE_TRY(render_asset_menu(*action_registry, make_action_context(asset_path)), "asset {}", asset_path);
+    MOLE_TRY_ASSIGN(EAssetMenuRequest request, render_asset_menu(*action_registry, make_action_context(asset_path)), "asset {}", asset_path);
+    if (request != EAssetMenuRequest::NONE) {
+      requested_dialog = request;
+      dialog_target = std::string(asset_path);
+    }
+  }
+  return mole::ok();
+}
+
+Result<void> AssetBrowserPanel::render_rename_dialog() {
+  const std::string_view current_name = entry_name(dialog_target);
+  switch (requested_dialog) {
+    case EAssetMenuRequest::NONE:
+      break;
+    case EAssetMenuRequest::RENAME: {
+      // Prefilled with the current name
+      size_t length = std::min(current_name.size(), rename_buffer.size() - 1);
+      std::copy_n(current_name.data(), length, rename_buffer.data());
+      rename_buffer[length] = '\0';
+      ImGui::OpenPopup(RENAME_POPUP);
+      break;
+    }
+  }
+  requested_dialog = EAssetMenuRequest::NONE;
+
+  if (ImGuiPopupModalScope modal{RENAME_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
+    ImGui::Text("Rename '%s' to:", dialog_target.c_str());
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(DIALOG_INPUT_WIDTH);
+    const bool submitted = ImGui::InputText("##new_name", rename_buffer.data(), rename_buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+    const std::string_view new_name = rename_buffer.data();
+
+    bool confirmed = submitted && !new_name.empty();
+    {
+      ImGuiDisabledScope disabled(new_name.empty());
+      if (ImGui::Button("Rename")) confirmed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+
+    if (confirmed) {
+      ImGui::CloseCurrentPopup();
+      // An unchanged name would only add an undo step that does nothing
+      if (new_name != current_name) {
+        ActionContext context = make_action_context(dialog_target);
+        context.new_name = new_name;
+        MOLE_TRY(action_registry->queue_action(ASSET_RENAME, context), "asset {}", dialog_target);
+      }
+    }
   }
   return mole::ok();
 }
@@ -154,13 +216,17 @@ Result<void> AssetBrowserPanel::draw_folder(const AssetTree& tree, uint32_t fold
 
 Result<void> AssetBrowserPanel::render(uint32_t dockspace_id) {
   ImGuiPanelScope window{"Asset Browser"};
+  FirstFailure failures;
   if (window) {
     const AssetTree& tree = project_assets->get_tree();
     // The root itself isn't shown, its contents are listed at the top level
     if (!tree.folders.empty()) {
-      MOLE_TRY(draw_folder_contents(tree, AssetTree::ROOT));
+      failures.keep(draw_folder_contents(tree, AssetTree::ROOT));
     }
   }
+  // Also while the window is collapsed or a hidden tab, so an open modal keeps being drawn
+  failures.keep(render_rename_dialog());
+  MOLE_TRY(std::move(failures).take());
   return mole::ok();
 }
 

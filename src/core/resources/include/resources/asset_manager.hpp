@@ -66,6 +66,9 @@ public:
     return reload(uuid, T::ASSET_TYPE);
   }
 
+  /** @brief Whether the pool of that type holds the asset, loaded or marked missing (so reload can refresh it). */
+  [[nodiscard]] bool contains(UUID uuid, EAssetType type) const;
+
   uint32_t get_version(UUID uuid);
   uint32_t get_version(UUID uuid, EAssetType type);
   template <std::derived_from<Asset> T>

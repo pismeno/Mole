@@ -57,6 +57,11 @@ Result<void> AssetManager::reload(UUID uuid, EAssetType type) {
   return mole::ok();
 }
 
+bool AssetManager::contains(UUID uuid, EAssetType type) const {
+  auto it = asset_pools.find(type);
+  return it != asset_pools.end() && it->second->contains(uuid);
+}
+
 uint32_t AssetManager::get_version(UUID uuid) {
   for (auto& [type, pool] : asset_pools) {
     if (pool->contains(uuid)) {

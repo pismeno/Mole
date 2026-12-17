@@ -15,6 +15,8 @@
 namespace mole {
 
 struct EditorContext;
+class CommandHistory;
+class CommandTimeline;
 class Project;
 class ProjectAssets;
 class ProjectAssetPipeline;
@@ -50,6 +52,10 @@ private:
   std::unique_ptr<Project> project;
   std::unique_ptr<ProjectAssets> project_assets;
   std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
+  // Declaration order is destruction order in reverse: the timeline outlives every history registered with it, and
+  // the asset history (whose delete commands purge the trash through project_assets) goes before project_assets
+  std::unique_ptr<CommandTimeline> command_timeline;
+  std::unique_ptr<CommandHistory> asset_history;
 
   std::unique_ptr<SceneSession> scene_session;
   std::optional<std::string> pending_scene_path;

@@ -38,6 +38,25 @@ ImGuiPopupContextItemScope::operator bool() const {
   return open;
 }
 
+ImGuiPopupModalScope::ImGuiPopupModalScope(const char* name, bool* p_open, int window_flags) :
+  open(ImGui::BeginPopupModal(name, p_open, window_flags)) {}
+
+ImGuiPopupModalScope::~ImGuiPopupModalScope() {
+  if (open) ImGui::EndPopup();
+}
+
+ImGuiPopupModalScope::operator bool() const {
+  return open;
+}
+
+ImGuiDisabledScope::ImGuiDisabledScope(bool disabled) {
+  ImGui::BeginDisabled(disabled);
+}
+
+ImGuiDisabledScope::~ImGuiDisabledScope() {
+  ImGui::EndDisabled(); // BeginDisabled is always matched, also when disabled is false
+}
+
 ImGuiMenuScope::ImGuiMenuScope(const char* label, bool enabled) :
   open(ImGui::BeginMenu(label, enabled)) {}
 

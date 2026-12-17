@@ -84,6 +84,15 @@ public:
   virtual Result<void> remove(std::string_view virtual_path) = 0;
   virtual Result<void> make_file(std::string_view virtual_path) = 0;
 
+  /**
+   * @brief Renames or moves a file or directory. Never replaces anything: fails if the destination already exists
+   * (a case-only rename of the same entry is allowed). Both paths must be on the same volume.
+   */
+  virtual Result<void> rename(std::string_view from_virtual_path, std::string_view to_virtual_path) = 0;
+
+  /** @brief Creates a directory and any missing parents. A directory that already exists is not a failure. */
+  virtual Result<void> make_dirs(std::string_view virtual_path) = 0;
+
   virtual Result<bool> exists(std::string_view virtual_path) const = 0;
   virtual Result<bool> is_file(std::string_view virtual_path) const = 0;
   virtual Result<bool> is_dir(std::string_view virtual_path) const = 0;

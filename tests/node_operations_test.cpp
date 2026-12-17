@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include "editor/command_history.hpp"
+#include "editor/command_timeline.hpp"
 #include "editor/node_operations.hpp"
 #include "editor/scene_context.hpp"
 #include "editor/scene_selection.hpp"
@@ -22,7 +23,8 @@ struct Fixture {
   Logger logger;
   Scene scene{&logger, "test_scene"};
   SceneSelection selection;
-  CommandHistory history;
+  CommandTimeline timeline;
+  CommandHistory history{&timeline};
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
   SceneContext context{

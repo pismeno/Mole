@@ -64,6 +64,32 @@ private:
   bool open;
 };
 
+/** @brief ImGui::BeginPopupModal / ImGui::EndPopup. EndPopup() is called only if the popup is open. */
+class [[nodiscard]] ImGuiPopupModalScope {
+public:
+  /** @param window_flags ImGuiWindowFlags */
+  explicit ImGuiPopupModalScope(const char* name, bool* p_open = nullptr, int window_flags = 0);
+  ~ImGuiPopupModalScope();
+
+  ImGuiPopupModalScope(const ImGuiPopupModalScope&) = delete;
+  ImGuiPopupModalScope& operator=(const ImGuiPopupModalScope&) = delete;
+
+  explicit operator bool() const;
+
+private:
+  bool open;
+};
+
+/** @brief ImGui::BeginDisabled / ImGui::EndDisabled. EndDisabled() is always called. */
+class [[nodiscard]] ImGuiDisabledScope {
+public:
+  explicit ImGuiDisabledScope(bool disabled = true);
+  ~ImGuiDisabledScope();
+
+  ImGuiDisabledScope(const ImGuiDisabledScope&) = delete;
+  ImGuiDisabledScope& operator=(const ImGuiDisabledScope&) = delete;
+};
+
 /** @brief ImGui::BeginMenu / ImGui::EndMenu. EndMenu() is called only if the menu is open. */
 class [[nodiscard]] ImGuiMenuScope {
 public:

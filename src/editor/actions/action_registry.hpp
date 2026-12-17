@@ -15,6 +15,8 @@
 
 namespace mole {
 
+class CommandHistory;
+class CommandTimeline;
 class Logger;
 class ProjectAssets;
 struct EditorContext;
@@ -53,11 +55,14 @@ private:
   /** @brief An owned copy of one queue_action request. */
   struct QueuedAction {
     std::string asset_path;
+    std::string new_name;
     NodeID node;
     std::string_view id; // views the static action table, never the caller's string
     const EditorContext* editor_context;
     ProjectAssets* project_assets;
     const SceneContext* scene_context;
+    CommandTimeline* command_timeline;
+    CommandHistory* asset_history;
   };
 
   explicit ActionRegistry(const EditorContext& context);

@@ -1,6 +1,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -13,7 +14,9 @@
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
 #include "editor/actions/scene_actions.hpp"
+#include "editor/asset_tree.hpp"
 #include "editor/command_history.hpp"
+#include "editor/command_timeline.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
 #include "editor/node_operations.hpp"
@@ -43,12 +46,13 @@ struct Fixture {
     context.node_operations = &operations;
   }
 
-  /** @brief ActionContext for the fixture's scene; the scene actions use neither editor systems nor project assets. */
-  [[nodiscard]] ActionContext make_action_context(NodeID node = NodeID::INVALID) const {
+  /** @brief ActionContext for the fixture's scene, like SceneSession's shortcuts; the scene actions use neither editor systems nor project assets. */
+  [[nodiscard]] ActionContext make_action_context(NodeID node = NodeID::INVALID) {
     return ActionContext{
       .editor_context = editor_context,
       .project_assets = nullptr,
       .scene_context = &context,
+      .command_timeline = &timeline,
       .node = node
     };
   }
@@ -60,7 +64,8 @@ struct Fixture {
   };
   Scene scene{&logger, "test_scene"};
   SceneSelection selection;
-  CommandHistory history;
+  CommandTimeline timeline;
+  CommandHistory history{&timeline};
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
   SceneContext context{
@@ -123,7 +128,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_OPEN}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_OPEN, ASSET_RENAME, ASSET_DELETE}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -149,7 +154,7 @@ TEST_CASE("ActionRegistry: scene actions are disabled without a scene") {
   REQUIRE(f.operations.create_child(NodeID::INVALID, "node").is_ok());
   REQUIRE(f.history.can_undo());
 
-  // A scene-independent caller (e.g. the asset browser) has no SceneContext, even when it names a node
+  // A scene-independent caller (e.g. the asset browser) has no SceneContext or timeline, even when it names a node
   ActionContext action_context{
     .editor_context = f.editor_context,
     .project_assets = nullptr,
@@ -163,6 +168,25 @@ TEST_CASE("ActionRegistry: scene actions are disabled without a scene") {
   f.registry->run_queued_actions();
   CHECK(f.scene.is_node_valid(node));
   CHECK(f.history.can_undo());
+}
+
+TEST_CASE("ActionRegistry: edit.undo and edit.redo only need the timeline") {
+  Fixture f;
+  REQUIRE(f.operations.create_child(NodeID::INVALID, "node").is_ok());
+  REQUIRE(f.scene.get_root_nodes().size() == 1);
+
+  ActionContext action_context{
+    .editor_context = f.editor_context,
+    .project_assets = nullptr,
+    .command_timeline = &f.timeline
+  };
+  REQUIRE(f.registry->queue_action(EDIT_UNDO, action_context).is_ok());
+  f.registry->run_queued_actions();
+  CHECK(f.scene.get_root_nodes().empty());
+
+  REQUIRE(f.registry->queue_action(EDIT_REDO, action_context).is_ok());
+  f.registry->run_queued_actions();
+  CHECK(f.scene.get_root_nodes().size() == 1);
 }
 
 TEST_CASE("ActionRegistry: node.delete") {
@@ -240,7 +264,7 @@ TEST_CASE("ActionRegistry: a disabled action is not queued") {
   CHECK(!f.history.can_undo());
 }
 
-TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the desktop shell") {
+TEST_CASE("ActionRegistry: asset actions") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());
   auto fs = std::move(r_fs).value();
@@ -248,7 +272,9 @@ TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the des
   std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_action_registry_test";
   std::filesystem::remove_all(temp_dir);
   std::filesystem::create_directories(temp_dir / "assets");
+  std::filesystem::create_directories(temp_dir / "cache");
   fs->mount("project", temp_dir);
+  fs->mount("assets", temp_dir / "cache");
   REQUIRE(fs->write_bytes("project://assets/a.txt", {1}).is_ok());
 
   Logger logger;
@@ -273,14 +299,18 @@ TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the des
     .desktop_shell = &shell
   };
   ProjectAssets assets(editor_context);
+  CommandTimeline timeline;
+  CommandHistory asset_history(&timeline);
   auto r_registry = ActionRegistry::create(editor_context);
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
+  // Like the asset browser: an asset history, but no scene and no timeline
   auto make_action_context = [&](std::string_view asset_path) {
     return ActionContext{
       .editor_context = editor_context,
       .project_assets = &assets,
+      .asset_history = &asset_history,
       .asset_path = asset_path
     };
   };
@@ -297,7 +327,10 @@ TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the des
   }
 
   SUBCASE("is disabled without a target") {
-    CHECK(!registry->is_action_enabled(ASSET_OPEN, make_action_context("")));
+    for (std::string_view id : {ASSET_OPEN, ASSET_RENAME, ASSET_DELETE}) {
+      CAPTURE(id);
+      CHECK(!registry->is_action_enabled(id, make_action_context("")));
+    }
   }
 
   SUBCASE("an escaping path logs a failure and opens nothing") {
@@ -305,6 +338,88 @@ TEST_CASE("ActionRegistry: asset.open resolves the path and opens it via the des
     registry->run_queued_actions();
     CHECK(shell.opened.empty());
     CHECK(error_count == 1);
+  }
+
+  SUBCASE("asset.rename renames once the queue runs, using the name given at queue time") {
+    REQUIRE(assets.rebuild_asset_tree().is_ok());
+    std::string new_name = "b.txt";
+    ActionContext context = make_action_context("a.txt");
+    context.new_name = new_name;
+    REQUIRE(registry->queue_action(ASSET_RENAME, context).is_ok());
+    new_name = "overwritten.txt";
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+
+    registry->run_queued_actions();
+    CHECK(error_count == 0);
+    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
+    // The tree is refreshed right away, without waiting for the FileWatcher
+    CHECK(assets.get_tree().find_file("a.txt") == AssetTree::INVALID_INDEX);
+    CHECK(assets.get_tree().find_file("b.txt") != AssetTree::INVALID_INDEX);
+  }
+
+  SUBCASE("asset.rename without a new name logs a failure and changes nothing") {
+    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context("a.txt")).is_ok());
+    registry->run_queued_actions();
+    CHECK(error_count == 1);
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+  }
+
+  SUBCASE("asset.delete deletes once the queue runs") {
+    REQUIRE(assets.rebuild_asset_tree().is_ok());
+    REQUIRE(assets.get_tree().find_file("a.txt") != AssetTree::INVALID_INDEX);
+    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("a.txt")).is_ok());
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+
+    registry->run_queued_actions();
+    CHECK(error_count == 0);
+    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    CHECK(assets.get_tree().find_file("a.txt") == AssetTree::INVALID_INDEX);
+    CHECK(asset_history.can_undo());
+  }
+
+  SUBCASE("asset.delete of a missing file logs a failure and records nothing") {
+    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("missing.txt")).is_ok());
+    registry->run_queued_actions();
+    CHECK(error_count == 1);
+    CHECK_FALSE(asset_history.can_undo());
+  }
+
+  SUBCASE("rename and delete are disabled without an asset history") {
+    ActionContext context = make_action_context("a.txt");
+    context.asset_history = nullptr;
+    CHECK(registry->is_action_enabled(ASSET_OPEN, context));
+    CHECK_FALSE(registry->is_action_enabled(ASSET_RENAME, context));
+    CHECK_FALSE(registry->is_action_enabled(ASSET_DELETE, context));
+  }
+
+  SUBCASE("edit.undo and edit.redo reverse rename and delete in edit order") {
+    ActionContext rename_context = make_action_context("a.txt");
+    rename_context.new_name = "b.txt";
+    REQUIRE(registry->queue_action(ASSET_RENAME, rename_context).is_ok());
+    registry->run_queued_actions();
+    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("b.txt")).is_ok());
+    registry->run_queued_actions();
+    REQUIRE_FALSE(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
+
+    ActionContext edit_context = make_action_context("");
+    edit_context.command_timeline = &timeline;
+    REQUIRE(registry->queue_action(EDIT_UNDO, edit_context).is_ok());
+    registry->run_queued_actions();
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
+    CHECK(assets.get_tree().find_file("b.txt") != AssetTree::INVALID_INDEX);
+
+    REQUIRE(registry->queue_action(EDIT_UNDO, edit_context).is_ok());
+    registry->run_queued_actions();
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
+
+    REQUIRE(registry->queue_action(EDIT_REDO, edit_context).is_ok());
+    REQUIRE(registry->queue_action(EDIT_REDO, edit_context).is_ok());
+    registry->run_queued_actions();
+    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
+    CHECK(error_count == 0);
   }
 
   std::filesystem::remove_all(temp_dir);

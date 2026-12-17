@@ -62,11 +62,14 @@ Result<void> ActionRegistry::queue_action(std::string_view id, const ActionConte
 
   queued_actions.push_back(QueuedAction{
     .asset_path = std::string(context.asset_path),
+    .new_name = std::string(context.new_name),
     .node = context.node,
     .id = action.id,
     .editor_context = &context.editor_context,
     .project_assets = context.project_assets,
-    .scene_context = context.scene_context
+    .scene_context = context.scene_context,
+    .command_timeline = context.command_timeline,
+    .asset_history = context.asset_history
   });
   return mole::ok();
 }
@@ -79,8 +82,11 @@ void ActionRegistry::run_queued_actions() {
       .editor_context = *entry.editor_context,
       .project_assets = entry.project_assets,
       .scene_context = entry.scene_context,
+      .command_timeline = entry.command_timeline,
+      .asset_history = entry.asset_history,
       .node = entry.node,
-      .asset_path = entry.asset_path
+      .asset_path = entry.asset_path,
+      .new_name = entry.new_name
     };
     // Queued actions are independent of each other, so every failure is logged
     auto r_run = run_action(entry.id, context);

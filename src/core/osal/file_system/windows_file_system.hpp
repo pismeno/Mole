@@ -29,6 +29,8 @@ public:
   Result<std::vector<uint8_t>> read_chunk(std::string_view path, uint64_t offset, uint64_t size) override;
   Result<void> remove(std::string_view virtual_path) override;
   Result<void> make_file(std::string_view virtual_path) override;
+  Result<void> rename(std::string_view from_virtual_path, std::string_view to_virtual_path) override;
+  Result<void> make_dirs(std::string_view virtual_path) override;
   Result<bool> exists(std::string_view virtual_path) const override;
   Result<bool> is_file(std::string_view virtual_path) const override;
   Result<bool> is_dir(std::string_view virtual_path) const override;

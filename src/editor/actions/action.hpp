@@ -7,6 +7,8 @@
 
 namespace mole {
 
+class CommandHistory;
+class CommandTimeline;
 class ProjectAssets;
 struct EditorContext;
 struct SceneContext;
@@ -22,10 +24,16 @@ struct ActionContext {
   ProjectAssets* project_assets;
   /** @brief The open scene, nullptr for scene-independent callers (e.g. the asset browser). Scene actions check it in enabled. */
   const SceneContext* scene_context = nullptr;
+  /** @brief Orders the undo histories, nullptr for callers without undo/redo. Edit actions check it in enabled. */
+  CommandTimeline* command_timeline = nullptr;
+  /** @brief Undo history of asset file operations, nullptr for callers without them. Asset rename/delete check it in enabled. */
+  CommandHistory* asset_history = nullptr;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
   NodeID node = NodeID::INVALID;
   /** @brief Asset file or folder the action acts on, relative to project://assets/, empty if none. Owned by the caller during queue_action; the registry copies it. */
   std::string_view asset_path;
+  /** @brief New bare file or folder name for a rename, empty if none. Owned by the caller during queue_action; the registry copies it. */
+  std::string_view new_name;
 };
 
 /** @brief One editor action. run is only called when enabled returned true for the same context. */

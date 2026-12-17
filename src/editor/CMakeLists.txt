@@ -34,6 +34,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/idesktop_shell.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_history.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/command_timeline.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ieditor_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_selection.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/scene_context.hpp
@@ -65,6 +66,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/process_orchestrator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/project_asset_pipeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/command_history.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/command_timeline.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_selection.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_session.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scene_document.cpp
@@ -104,6 +106,10 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/destroy_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/create_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/create_node_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/rename_asset_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/rename_asset_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/delete_asset_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/commands/delete_asset_command.cpp
 )
 
 target_compile_options(MoleEditor PRIVATE ${MOLE_COMPILE_OPTIONS})

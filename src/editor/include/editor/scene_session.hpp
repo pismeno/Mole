@@ -13,6 +13,7 @@ namespace mole {
 class ProjectAssets;
 class ActionRegistry;
 class CommandHistory;
+class CommandTimeline;
 class IEditorPanel;
 class NodeOperations;
 class SceneDocument;
@@ -24,8 +25,8 @@ struct EditorContext;
  */
 class SceneSession {
 public:
-  /** @brief Instantiates the scene and creates its selection, history and panels. */
-  static Result<std::unique_ptr<SceneSession>> create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path);
+  /** @brief Instantiates the scene and creates its selection, panels and history (registered with command_timeline). */
+  static Result<std::unique_ptr<SceneSession>> create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history, std::string scene_asset_path);
   ~SceneSession();
 
   void update();
@@ -33,6 +34,7 @@ public:
 
   /**
    * @brief Runs the undo (Ctrl+Z), redo (Ctrl+Y) and delete-selected-node (Delete) actions through the ActionRegistry.
+   * Undo and redo follow the CommandTimeline, so they act on the most recent edit of the scene or the assets.
    * Call inside an ImGui frame, before the scene panels render. A focused text field keeps the shortcuts for itself.
    */
   Result<void> handle_shortcuts();
@@ -41,7 +43,7 @@ public:
   [[nodiscard]] std::span<const std::unique_ptr<IEditorPanel>> get_panels() const;
 
 private:
-  explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets);
+  explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history);
 
   // Declaration order is destruction order in reverse: panels go first, the document (and its scene) last.
   std::unique_ptr<SceneDocument> scene_document;
@@ -54,6 +56,8 @@ private:
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 
   ProjectAssets* project_assets;
+  CommandTimeline* command_timeline;
+  CommandHistory* asset_history;
 
   const EditorContext* editor_context;
   ActionRegistry* action_registry;

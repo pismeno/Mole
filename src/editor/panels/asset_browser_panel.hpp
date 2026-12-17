@@ -2,14 +2,18 @@
 
 #include "editor/ieditor_panel.hpp"
 
+#include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
+#include "editor/context_menus.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
 class ActionRegistry;
+class CommandHistory;
 class ProjectAssets;
 struct ActionContext;
 struct AssetRef;
@@ -18,11 +22,12 @@ struct EditorContext;
 
 /**
  * @brief Shows the project's source files as a folder tree with their cooked assets. Cooked assets can be dragged into
- * asset fields, and files and folders have a context menu of asset actions.
+ * asset fields, and files and folders have a context menu of asset actions. Rename first opens a modal dialog for the
+ * new name and queues its action from there; rename and delete are recorded in the asset undo history.
  */
 class AssetBrowserPanel : public IEditorPanel {
 public:
-  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets);
+  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history);
   ~AssetBrowserPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
@@ -45,7 +50,24 @@ private:
   /** @brief Opens the asset menu for asset_path on right-click. Must follow the row's item directly. */
   Result<void> render_context_menu(std::string_view asset_path);
 
+  /**
+   * @brief Opens the rename dialog if the asset menu asked for it, then draws it for dialog_target; queues ASSET_RENAME
+   * with the entered name. Must be called at window level.
+   */
+  Result<void> render_rename_dialog();
+
+  /** @brief File or folder the rename dialog acts on, relative to project://assets/. */
+  std::string dialog_target;
+  /**
+   * @brief Dialog the asset menu asked for this frame, opened by render_rename_dialog: a popup opened from inside the
+   * context menu would get the menu's ID stack and never match the window-level BeginPopupModal.
+   */
+  EAssetMenuRequest requested_dialog = EAssetMenuRequest::NONE;
+  /** @brief Edit buffer of the rename dialog, NUL-terminated. */
+  std::array<char, 256> rename_buffer{};
+
   ProjectAssets* project_assets;
+  CommandHistory* asset_history;
 
   const EditorContext* editor_context;
   ActionRegistry* action_registry;
