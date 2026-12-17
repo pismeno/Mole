@@ -126,6 +126,7 @@ void ProjectAssetPipeline::update() {
 
           for (const AssetRef& cooked : tree.cooked_of(file)) {
             const UUID& uuid = cooked.uuid;
+            if (!asset_manager->contains(uuid, cooked.type)) continue;
             auto r_reload = asset_manager->reload(uuid);
             if (!r_reload) {
               logger->error(r_reload.failure(), "Failed to reload asset {} ({})", rel_path, uuid.to_string());
