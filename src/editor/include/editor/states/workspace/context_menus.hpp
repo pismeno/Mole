@@ -8,9 +8,9 @@ class ActionRegistry;
 struct ActionContext;
 
 /**
- * @brief Draws the node menu items into an already open popup or menu, for action_context.node (scene_context must be
- * set). NodeID::INVALID means the scene root (only "Add Node"); a node gets "Add Child" and the node actions
- * ("Delete"), queued through the ActionRegistry.
+ * @brief Draws the node menu items into an already open popup or menu, for action_context.node (NodeID::INVALID means
+ * the scene root, which only gets "Add Node..."; a node also gets "Delete"). Every item is queued through the
+ * ActionRegistry; "Add Node..." opens the type picker through scene_context->scene_dialogs.
  */
 Result<void> render_node_menu(ActionRegistry& action_registry, const ActionContext& action_context);
 

@@ -118,4 +118,12 @@ ImGuiStyleColorScope::~ImGuiStyleColorScope() {
   ImGui::PopStyleColor();
 }
 
+ImGuiStyleVarScope::ImGuiStyleVarScope(int var_index, float x, float y) {
+  ImGui::PushStyleVar(var_index, ImVec2(x, y));
+}
+
+ImGuiStyleVarScope::~ImGuiStyleVarScope() {
+  ImGui::PopStyleVar();
+}
+
 } // mole

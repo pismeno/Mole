@@ -33,6 +33,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/ifile_dialogs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/idesktop_shell.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iworkspace_dialogs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iscene_dialogs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iscene_switcher.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/command_history.hpp
@@ -56,6 +57,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/asset_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/im_gui_workspace_dialogs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/im_gui_scene_dialogs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/game_viewport_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/scene_hierarchy_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/node_inspector_panel.hpp
@@ -100,6 +102,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/ifile_dialogs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/idesktop_shell.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/im_gui_workspace_dialogs.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/im_gui_scene_dialogs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/game_viewport_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/scene_hierarchy_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/node_inspector_panel.cpp

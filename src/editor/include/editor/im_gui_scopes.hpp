@@ -177,4 +177,18 @@ public:
   ImGuiStyleColorScope& operator=(const ImGuiStyleColorScope&) = delete;
 };
 
+/**
+ * @brief ImGui::PushStyleVar / ImGui::PopStyleVar for a two-component variable. PopStyleVar() is always called. Window
+ * variables (e.g. WindowPadding) are read by the next Begin, so declare the scope before the window's own scope.
+ */
+class [[nodiscard]] ImGuiStyleVarScope {
+public:
+  /** @param var_index ImGuiStyleVar of an ImVec2 variable */
+  explicit ImGuiStyleVarScope(int var_index, float x, float y);
+  ~ImGuiStyleVarScope();
+
+  ImGuiStyleVarScope(const ImGuiStyleVarScope&) = delete;
+  ImGuiStyleVarScope& operator=(const ImGuiStyleVarScope&) = delete;
+};
+
 } // mole

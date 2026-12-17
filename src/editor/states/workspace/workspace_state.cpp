@@ -143,6 +143,11 @@ Result<void> WorkspaceState::render() {
   render_panels(scene_session->get_panels(), dockspace_id);
   render_panels(panels, dockspace_id);
 
+  auto r_scene_dialogs = scene_session->render_dialogs();
+  if (!r_scene_dialogs) {
+    logger->error(r_scene_dialogs.failure(), "Failed to render scene dialogs");
+  }
+
   // Must come last: confirming the rename dialog rebuilds the asset tree right away, and nothing later in the frame reads it
   auto r_dialogs = workspace_dialogs->render();
   if (!r_dialogs) {

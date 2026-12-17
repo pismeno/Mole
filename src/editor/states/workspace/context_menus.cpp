@@ -10,11 +10,7 @@
 #include "editor/actions/action_registry.hpp"
 #include "editor/actions/asset_actions.hpp"
 #include "editor/actions/node_actions.hpp"
-#include "editor/im_gui_scopes.hpp"
-#include "editor/states/workspace/node_operations.hpp"
-#include "editor/states/workspace/scene_context.hpp"
 #include "node_system/node_types.hpp"
-#include "node_system/scene.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
@@ -34,18 +30,9 @@ Result<void> render_action_menu_item(ActionRegistry& action_registry, std::strin
 } // anonymous
 
 Result<void> render_node_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
-  const SceneContext& scene_context = *action_context.scene_context;
-  const NodeID target = action_context.node;
+  MOLE_TRY(render_action_menu_item(action_registry, NODE_ADD, action_context));
 
-  if (ImGuiMenuScope menu{target.is_valid() ? "Add Child" : "Add Node"}) {
-    for (std::string_view type : scene_context.scene->get_node_types()) {
-      if (ImGui::MenuItem(std::string(type).c_str())) {
-        MOLE_TRY(scene_context.node_operations->create_child(target, type));
-      }
-    }
-  }
-
-  if (target.is_valid()) {
+  if (action_context.node.is_valid()) {
     ImGui::Separator();
     MOLE_TRY(render_action_menu_item(action_registry, NODE_DELETE, action_context));
   }

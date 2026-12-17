@@ -20,6 +20,7 @@
 #include "editor/states/workspace/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
+#include "editor/states/workspace/iscene_dialogs.hpp"
 #include "editor/states/workspace/iscene_switcher.hpp"
 #include "editor/states/workspace/iworkspace_dialogs.hpp"
 #include "editor/states/workspace/node_operations.hpp"
@@ -42,6 +43,16 @@
 using namespace mole;
 
 namespace {
+
+/** @brief Records the add node requests instead of showing the type picker. */
+class FakeSceneDialogs : public ISceneDialogs {
+public:
+  void request_add_node(NodeID parent_id) override {
+    add_node_requests.push_back(parent_id);
+  }
+
+  std::vector<NodeID> add_node_requests;
+};
 
 /** @brief A scene wired like SceneSession does, plus the action registry. */
 struct Fixture {
@@ -69,6 +80,7 @@ struct Fixture {
   SceneSelection selection;
   CommandTimeline timeline;
   CommandHistory history{&timeline};
+  FakeSceneDialogs scene_dialogs;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
   SceneContext context{
@@ -76,6 +88,7 @@ struct Fixture {
     .selection = &selection,
     .command_history = &history,
     .node_operations = nullptr,
+    .scene_dialogs = &scene_dialogs,
     .read_binder = read_binder.get(),
     .write_binder = write_binder.get()
   };
@@ -156,7 +169,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE, ASSET_SCENE_OPEN}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE, SCENE_SAVE, ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE, ASSET_SCENE_OPEN}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -188,7 +201,7 @@ TEST_CASE("ActionRegistry: scene actions are disabled without a scene") {
     .project_assets = nullptr,
     .node = node
   };
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE, SCENE_SAVE}) {
     CAPTURE(id);
     CHECK(!f.registry->is_action_enabled(id, action_context));
     REQUIRE(f.registry->queue_action(id, action_context).is_ok());
@@ -215,6 +228,47 @@ TEST_CASE("ActionRegistry: edit.undo and edit.redo only need the timeline") {
   REQUIRE(f.registry->queue_action(EDIT_REDO, action_context).is_ok());
   f.registry->run_queued_actions();
   CHECK(f.scene.get_root_nodes().size() == 1);
+}
+
+TEST_CASE("ActionRegistry: node.add") {
+  Fixture f;
+
+  SUBCASE("requests the type picker for the root once the queue runs") {
+    ActionContext action_context = f.make_action_context(NodeID::INVALID);
+    CHECK(f.registry->is_action_enabled(NODE_ADD, action_context));
+    REQUIRE(f.registry->queue_action(NODE_ADD, action_context).is_ok());
+    CHECK(f.scene_dialogs.add_node_requests.empty());
+
+    f.registry->run_queued_actions();
+    REQUIRE(f.scene_dialogs.add_node_requests.size() == 1);
+    CHECK(f.scene_dialogs.add_node_requests[0] == NodeID::INVALID);
+    // Nothing is created until the dialog commits
+    CHECK(!f.history.can_undo());
+  }
+
+  SUBCASE("requests it for a valid parent") {
+    NodeID parent = f.scene.create_node(NodeID::INVALID, "node");
+    REQUIRE(f.registry->queue_action(NODE_ADD, f.make_action_context(parent)).is_ok());
+    f.registry->run_queued_actions();
+    REQUIRE(f.scene_dialogs.add_node_requests.size() == 1);
+    CHECK(f.scene_dialogs.add_node_requests[0] == parent);
+  }
+
+  SUBCASE("is disabled for a destroyed node and without scene dialogs") {
+    NodeID node = f.scene.create_node(NodeID::INVALID, "node");
+    f.scene.destroy_node(node);
+    ActionContext stale_context = f.make_action_context(node);
+    CHECK(!f.registry->is_action_enabled(NODE_ADD, stale_context));
+    REQUIRE(f.registry->queue_action(NODE_ADD, stale_context).is_ok());
+
+    f.context.scene_dialogs = nullptr;
+    ActionContext root_context = f.make_action_context(NodeID::INVALID);
+    CHECK(!f.registry->is_action_enabled(NODE_ADD, root_context));
+    REQUIRE(f.registry->queue_action(NODE_ADD, root_context).is_ok());
+
+    f.registry->run_queued_actions();
+    CHECK(f.scene_dialogs.add_node_requests.empty());
+  }
 }
 
 TEST_CASE("ActionRegistry: node.delete") {

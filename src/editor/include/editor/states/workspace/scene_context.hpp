@@ -6,6 +6,7 @@
 namespace mole {
 
 class CommandHistory;
+class ISceneDialogs;
 class NodeOperations;
 class Scene;
 class SceneDocument;
@@ -24,6 +25,8 @@ struct SceneContext {
   SceneSelection* selection;
   CommandHistory* command_history;
   NodeOperations* node_operations;
+  /** @brief Modal dialogs of this scene; how scene actions ask for user input. */
+  ISceneDialogs* scene_dialogs;
 
   ManagerReflectorBinder<JsonReadReflector>* read_binder;
   ManagerReflectorBinder<JsonWriteReflector>* write_binder;

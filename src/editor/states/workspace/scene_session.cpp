@@ -14,6 +14,7 @@
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/states/workspace/ieditor_panel.hpp"
+#include "editor/states/workspace/im_gui_scene_dialogs.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/panels/game_viewport_panel.hpp"
 #include "editor/states/workspace/panels/node_inspector_panel.hpp"
@@ -60,6 +61,9 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
 
   session->node_operations = std::make_unique<NodeOperations>(scene_context);
   scene_context.node_operations = session->node_operations.get();
+  // Before the panels: they copy scene_context
+  session->scene_dialogs = std::make_unique<ImGuiSceneDialogs>(scene_context);
+  scene_context.scene_dialogs = session->scene_dialogs.get();
 
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
   session->panels.push_back(std::move(game_viewport_panel));
@@ -110,6 +114,11 @@ Result<void> SceneSession::handle_shortcuts() {
 
 std::span<const std::unique_ptr<IEditorPanel>> SceneSession::get_panels() const {
   return panels;
+}
+
+Result<void> SceneSession::render_dialogs() {
+  MOLE_TRY(scene_dialogs->render());
+  return mole::ok();
 }
 
 } // mole

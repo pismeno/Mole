@@ -7,9 +7,13 @@
 
 namespace mole {
 
+inline constexpr std::string_view NODE_ADD = "node.add";
 inline constexpr std::string_view NODE_DELETE = "node.delete";
 
-/** @brief Actions on ActionContext::node; they dispatch to NodeOperations, which owns the commands and selection. */
+/**
+ * @brief Actions on ActionContext::node; they dispatch to NodeOperations, which owns the commands and selection, or,
+ * when they need user input, to SceneContext::scene_dialogs.
+ */
 [[nodiscard]] std::span<const Action> get_node_actions();
 
 } // mole
