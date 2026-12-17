@@ -21,6 +21,7 @@ class Project;
 class ProjectAssets;
 class ProjectAssetPipeline;
 class IEditorPanel;
+class ImGuiWorkspaceDialogs;
 class AssetManager;
 class Logger;
 class SceneSession;
@@ -53,9 +54,11 @@ private:
   std::unique_ptr<ProjectAssets> project_assets;
   std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
   // Declaration order is destruction order in reverse: the timeline outlives every history registered with it, and
-  // the asset history (whose delete commands purge the trash through project_assets) goes before project_assets
+  // the asset history (whose delete commands purge the trash through project_assets) goes before project_assets, and
+  // the workspace dialogs (which push onto the asset history) go before the history
   std::unique_ptr<CommandTimeline> command_timeline;
   std::unique_ptr<CommandHistory> asset_history;
+  std::unique_ptr<ImGuiWorkspaceDialogs> workspace_dialogs;
 
   std::unique_ptr<SceneSession> scene_session;
   std::optional<std::string> pending_scene_path;

@@ -17,8 +17,10 @@
 #include "editor/asset_tree.hpp"
 #include "editor/command_history.hpp"
 #include "editor/command_timeline.hpp"
+#include "editor/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
+#include "editor/iworkspace_dialogs.hpp"
 #include "editor/node_operations.hpp"
 #include "editor/project_assets.hpp"
 #include "editor/scene_context.hpp"
@@ -98,6 +100,16 @@ public:
 
   std::vector<std::filesystem::path> opened;
   std::vector<std::filesystem::path> revealed;
+};
+
+/** @brief Records the dialogs it is asked to open instead of showing them. */
+class FakeWorkspaceDialogs : public IWorkspaceDialogs {
+public:
+  void request_rename_asset(std::string path) override {
+    rename_requests.push_back(std::move(path));
+  }
+
+  std::vector<std::string> rename_requests;
 };
 
 /** @brief Counts error records. */
@@ -301,16 +313,18 @@ TEST_CASE("ActionRegistry: asset actions") {
   ProjectAssets assets(editor_context);
   CommandTimeline timeline;
   CommandHistory asset_history(&timeline);
+  FakeWorkspaceDialogs dialogs;
   auto r_registry = ActionRegistry::create(editor_context);
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  // Like the asset browser: an asset history, but no scene and no timeline
+  // Like the asset browser: an asset history and the workspace dialogs, but no scene and no timeline
   auto make_action_context = [&](std::string_view asset_path) {
     return ActionContext{
       .editor_context = editor_context,
       .project_assets = &assets,
       .asset_history = &asset_history,
+      .workspace_dialogs = &dialogs,
       .asset_path = asset_path
     };
   };
@@ -340,29 +354,27 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK(error_count == 1);
   }
 
-  SUBCASE("asset.rename renames once the queue runs, using the name given at queue time") {
-    REQUIRE(assets.rebuild_asset_tree().is_ok());
-    std::string new_name = "b.txt";
-    ActionContext context = make_action_context("a.txt");
-    context.new_name = new_name;
-    REQUIRE(registry->queue_action(ASSET_RENAME, context).is_ok());
-    new_name = "overwritten.txt";
-    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+  SUBCASE("asset.rename requests the rename dialog once the queue runs") {
+    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context("a.txt")).is_ok());
+    CHECK(dialogs.rename_requests.empty());
 
     registry->run_queued_actions();
+    REQUIRE(dialogs.rename_requests.size() == 1);
+    CHECK(dialogs.rename_requests[0] == "a.txt");
+    // The dialog renames on confirm; the request itself changes and records nothing
+    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    CHECK_FALSE(asset_history.can_undo());
     CHECK(error_count == 0);
-    CHECK_FALSE(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
-    CHECK(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
-    // The tree is refreshed right away, without waiting for the FileWatcher
-    CHECK(assets.get_tree().find_file("a.txt") == AssetTree::INVALID_INDEX);
-    CHECK(assets.get_tree().find_file("b.txt") != AssetTree::INVALID_INDEX);
   }
 
-  SUBCASE("asset.rename without a new name logs a failure and changes nothing") {
-    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context("a.txt")).is_ok());
+  SUBCASE("asset.rename copies the target at queue time") {
+    std::string path = "a.txt";
+    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context(path)).is_ok());
+    path = "overwritten.txt";
+
     registry->run_queued_actions();
-    CHECK(error_count == 1);
-    CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
+    REQUIRE(dialogs.rename_requests.size() == 1);
+    CHECK(dialogs.rename_requests[0] == "a.txt");
   }
 
   SUBCASE("asset.delete deletes once the queue runs") {
@@ -385,19 +397,21 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK_FALSE(asset_history.can_undo());
   }
 
-  SUBCASE("rename and delete are disabled without an asset history") {
+  SUBCASE("delete is disabled without an asset history, rename without the workspace dialogs") {
     ActionContext context = make_action_context("a.txt");
     context.asset_history = nullptr;
     CHECK(registry->is_action_enabled(ASSET_OPEN, context));
-    CHECK_FALSE(registry->is_action_enabled(ASSET_RENAME, context));
+    CHECK(registry->is_action_enabled(ASSET_RENAME, context));
     CHECK_FALSE(registry->is_action_enabled(ASSET_DELETE, context));
+
+    context.workspace_dialogs = nullptr;
+    CHECK(registry->is_action_enabled(ASSET_OPEN, context));
+    CHECK_FALSE(registry->is_action_enabled(ASSET_RENAME, context));
   }
 
   SUBCASE("edit.undo and edit.redo reverse rename and delete in edit order") {
-    ActionContext rename_context = make_action_context("a.txt");
-    rename_context.new_name = "b.txt";
-    REQUIRE(registry->queue_action(ASSET_RENAME, rename_context).is_ok());
-    registry->run_queued_actions();
+    // Pushed directly, the way the rename dialog does on confirm
+    REQUIRE(asset_history.push(std::make_unique<RenameAssetCommand>(&assets, "a.txt", "b.txt")).is_ok());
     REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("b.txt")).is_ok());
     registry->run_queued_actions();
     REQUIRE_FALSE(std::filesystem::exists(temp_dir / "assets" / "b.txt"));

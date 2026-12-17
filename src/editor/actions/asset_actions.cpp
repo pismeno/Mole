@@ -9,9 +9,9 @@
 #include "editor/actions/action.hpp"
 #include "editor/command_history.hpp"
 #include "editor/commands/delete_asset_command.hpp"
-#include "editor/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
+#include "editor/iworkspace_dialogs.hpp"
 #include "editor/project_assets.hpp"
 #include "utils/result.hpp"
 
@@ -28,6 +28,11 @@ bool is_undoable_target_valid(const ActionContext& context) {
   return context.asset_history && is_target_valid(context);
 }
 
+/** @brief Rename asks for the new name in a dialog first, which then records the rename itself. */
+bool can_request_rename(const ActionContext& context) {
+  return context.workspace_dialogs && is_target_valid(context);
+}
+
 Result<void> open_asset(const ActionContext& context) {
   MOLE_TRY_ASSIGN(std::filesystem::path path, context.project_assets->get_real_path(context.asset_path), "asset {}", context.asset_path);
   MOLE_TRY(context.editor_context.desktop_shell->open_path(path));
@@ -35,7 +40,7 @@ Result<void> open_asset(const ActionContext& context) {
 }
 
 Result<void> rename_asset(const ActionContext& context) {
-  MOLE_TRY(context.asset_history->push(std::make_unique<RenameAssetCommand>(context.project_assets, std::string(context.asset_path), std::string(context.new_name))), "renaming {} to {}", context.asset_path, context.new_name);
+  context.workspace_dialogs->request_rename_asset(std::string(context.asset_path));
   return mole::ok();
 }
 
@@ -54,7 +59,7 @@ constexpr std::array ASSET_ACTIONS{
   Action{
     .id = ASSET_RENAME,
     .label = "Rename...",
-    .enabled = &is_undoable_target_valid,
+    .enabled = &can_request_rename,
     .run = &rename_asset
   },
   Action{

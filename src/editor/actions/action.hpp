@@ -3,12 +3,14 @@
 #include <string_view>
 
 #include "node_system/node_types.hpp"
+#include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
 class CommandHistory;
 class CommandTimeline;
+class IWorkspaceDialogs;
 class ProjectAssets;
 struct EditorContext;
 struct SceneContext;
@@ -28,12 +30,14 @@ struct ActionContext {
   CommandTimeline* command_timeline = nullptr;
   /** @brief Undo history of asset file operations, nullptr for callers without them. Asset rename/delete check it in enabled. */
   CommandHistory* asset_history = nullptr;
+  /** @brief Modal workspace dialogs, nullptr for callers without them. Dialog actions (asset.rename) check it in enabled. */
+  IWorkspaceDialogs* workspace_dialogs = nullptr;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
   NodeID node = NodeID::INVALID;
   /** @brief Asset file or folder the action acts on, relative to project://assets/, empty if none. Owned by the caller during queue_action; the registry copies it. */
   std::string_view asset_path;
-  /** @brief New bare file or folder name for a rename, empty if none. Owned by the caller during queue_action; the registry copies it. */
-  std::string_view new_name;
+  /** @brief AssetRef the action acts on */
+  AssetRef asset{};
 };
 
 /** @brief One editor action. run is only called when enabled returned true for the same context. */

@@ -17,6 +17,7 @@ namespace mole {
 
 class CommandHistory;
 class CommandTimeline;
+class IWorkspaceDialogs;
 class Logger;
 class ProjectAssets;
 struct EditorContext;
@@ -55,7 +56,6 @@ private:
   /** @brief An owned copy of one queue_action request. */
   struct QueuedAction {
     std::string asset_path;
-    std::string new_name;
     NodeID node;
     std::string_view id; // views the static action table, never the caller's string
     const EditorContext* editor_context;
@@ -63,12 +63,12 @@ private:
     const SceneContext* scene_context;
     CommandTimeline* command_timeline;
     CommandHistory* asset_history;
+    IWorkspaceDialogs* workspace_dialogs;
   };
 
   explicit ActionRegistry(const EditorContext& context);
 
-  Result<void> register_actions
-(std::span<const Action> table);
+  Result<void> register_actions(std::span<const Action> table);
   /** @brief Runs the action if it is (still) enabled in this context; a disabled action is a no-op. */
   Result<void> run_action(std::string_view id, const ActionContext& context) const;
 

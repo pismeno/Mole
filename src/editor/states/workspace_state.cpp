@@ -13,6 +13,7 @@
 
 #include "editor/command_history.hpp"
 #include "editor/command_timeline.hpp"
+#include "editor/dialogs/im_gui_workspace_dialogs.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/ieditor_panel.hpp"
 #include "editor/panels/asset_browser_panel.hpp"
@@ -51,6 +52,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   state->project_assets = std::make_unique<ProjectAssets>(context);
   state->command_timeline = std::make_unique<CommandTimeline>();
   state->asset_history = std::make_unique<CommandHistory>(state->command_timeline.get());
+  state->workspace_dialogs = std::make_unique<ImGuiWorkspaceDialogs>(state->project_assets.get(), state->asset_history.get());
 
   IFileSystem* file_system = context.os_context->file_system;
 
@@ -88,7 +90,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels() {
-  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get()));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get(), workspace_dialogs.get()));
   panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();
@@ -145,6 +147,12 @@ Result<void> WorkspaceState::render() {
 
   render_panels(scene_session->get_panels(), dockspace_id);
   render_panels(panels, dockspace_id);
+
+  // Must come last: confirming the rename dialog rebuilds the asset tree right away, and nothing later in the frame reads it
+  auto r_dialogs = workspace_dialogs->render();
+  if (!r_dialogs) {
+    logger->error(r_dialogs.failure(), "Failed to render workspace dialogs");
+  }
 
   return mole::ok();
 }
