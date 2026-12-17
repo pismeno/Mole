@@ -9,9 +9,9 @@
 namespace mole {
 
 Result<std::unique_ptr<IWindow>> IWindow::create(const WindowOptions& options) {
-  auto window = std::unique_ptr<GlfwWindow>(new GlfwWindow(options));
-  MOLE_TRY(window->init());
-  return std::move(window);
+  MOLE_TRY_ASSIGN(std::unique_ptr<IWindow> window, GlfwWindow::create(options));
+  return window;
+
 }
 
 } // mole

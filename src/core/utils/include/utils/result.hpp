@@ -21,14 +21,17 @@ namespace mole {
  */
 template <typename T>
 class [[nodiscard]] Result {
- public:
-  Result(T value) : data(std::in_place_index<0>, std::move(value)) {}
+public:
+  Result(T value) :
+    data(std::in_place_index<0>, std::move(value)) {}
 
-  Result(Failure failure) : data(std::in_place_index<1>, std::move(failure)) {}
+  Result(Failure failure) :
+    data(std::in_place_index<1>, std::move(failure)) {}
 
   template <typename TU>
   requires std::convertible_to<TU, T> && (!std::same_as<std::decay_t<TU>, Result<T>>)
-  Result(TU&& value) : data(std::in_place_index<0>, T(std::forward<TU>(value))) {}
+  Result(TU&& value) :
+    data(std::in_place_index<0>, T(std::forward<TU>(value))) {}
 
   Result(Result&& other) noexcept = default;
   Result& operator=(Result&& other) noexcept = default;
@@ -87,7 +90,7 @@ class [[nodiscard]] Result {
     return is_ok() ? std::get<0>(std::move(data)) : static_cast<T>(std::forward<TU>(default_value));
   }
 
- private:
+private:
   Failure take_failure() && {
     assert(!is_ok() && "Error: tried to take the failure of a Result that is successful.");
     return std::get<1>(std::move(data));
@@ -104,9 +107,10 @@ class [[nodiscard]] Result {
  */
 template <>
 class [[nodiscard]] Result<void> {
- public:
+public:
   Result() = default;
-  Result(Failure failure) : fail_data(std::move(failure)) {}
+  Result(Failure failure) :
+    fail_data(std::move(failure)) {}
 
   bool is_ok() const noexcept { return !fail_data.has_value(); }
   explicit operator bool() const noexcept { return is_ok(); }
@@ -127,7 +131,7 @@ class [[nodiscard]] Result<void> {
     return *fail_data;
   }
 
- private:
+private:
   Failure take_failure() && {
     assert(!is_ok() && "Error: tried to take the failure of a Result that is successful.");
     return std::move(*fail_data);

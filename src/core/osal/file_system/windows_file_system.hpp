@@ -41,4 +41,4 @@ private:
   std::unordered_map<std::string, std::filesystem::path> mount_points;
 };
 
-} // namespace mole
+} // mole

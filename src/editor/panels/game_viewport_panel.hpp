@@ -17,7 +17,7 @@ class Scene;
 class IImGuiBridge;
 struct EditorContext;
 struct SceneContext;
-  
+
 class GameViewportPanel : public IEditorPanel {
 public:
   static constexpr float PPU = 32.0f; // TODO move into some sort of settings
@@ -35,10 +35,12 @@ private:
   RenderTargetID viewport_target;
   bool viewport_rendered = false;
 
+  Scene* scene;
+
   IRenderer* renderer;
   RenderGatherer* render_gatherer;
   IImGuiBridge* im_gui_bridge;
-  Scene* scene;
 };
-  
+
+
 } // mole

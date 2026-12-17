@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "editor/asset_type_name.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/creflector.hpp"
 #include "utils/json_reflector.hpp"
@@ -126,7 +127,7 @@ void ImGuiReflector::field(const char* name, AssetRef& value) {
     track_item(uuid_input(make_label(name).c_str(), temp.uuid));
 
     // Accept assets dragged onto the field (e.g. from the asset browser), but only of the matching type
-    if (ImGui::BeginDragDropTarget()) {
+    if (ImGuiDragDropTargetScope drop_target{}) {
       const ImGuiPayload* pending = ImGui::GetDragDropPayload();
       if (pending && pending->IsDataType(ASSET_DRAG_PAYLOAD_TYPE) && pending->DataSize == sizeof(AssetDragPayload)) {
         AssetDragPayload dragged;
@@ -136,8 +137,8 @@ void ImGuiReflector::field(const char* name, AssetRef& value) {
           track_item(true);
         }
       }
-      ImGui::EndDragDropTarget();
     }
+
 
     ImGui::SameLine();
     ImGui::TextDisabled("%s", asset_type_name(temp.type).c_str());
@@ -187,5 +188,13 @@ void ImGuiReflector::end_array() {
   json_writer.end_array();
   end_scope();
 }
+
+bool ImGuiReflector::is_changed() const noexcept { return changed; }
+
+bool ImGuiReflector::is_editing_active() const noexcept { return editing_active; }
+
+bool ImGuiReflector::is_edit_committed() const noexcept { return edit_committed; }
+
+bool ImGuiReflector::widgets_visible() const noexcept { return hidden_depth == 0; }
 
 } // mole

@@ -12,7 +12,7 @@ struct alignas(16) ViewData {
   glm::mat4 projection;
 
   /// ViewProjection = View * Projection
-  glm::mat4 viewProjection;
+  glm::mat4 view_projection;
 };
 
 } // mole

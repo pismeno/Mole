@@ -26,7 +26,7 @@ public:
   using ReadBinder = ManagerReflectorBinder<JsonReadReflector>;
   using WriteBinder = ManagerReflectorBinder<JsonWriteReflector>;
 
-  explicit DestroyNodeCommand(Scene* scene, const ReadBinder* read_binder, const WriteBinder* write_binder, UUID node_uuid);
+  explicit DestroyNodeCommand(Scene* scene, ReadBinder* read_binder, WriteBinder* write_binder, UUID node_uuid);
 
   Result<void> execute() override;
   Result<void> undo() override;
@@ -43,12 +43,13 @@ private:
 
   Result<void> snapshot_subtree(NodeID root_id);
 
-  Scene* scene;
-  const ReadBinder* read_binder;
-  const WriteBinder* write_binder;
   UUID node_uuid;
   /** @brief Subtree in pre-order, so every parent comes before its children. */
   std::vector<NodeSnapshot> snapshots;
+
+  Scene* scene;
+  ReadBinder* read_binder;
+  WriteBinder* write_binder;
 };
 
 } // mole

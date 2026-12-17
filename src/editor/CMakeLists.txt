@@ -94,6 +94,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/asset_type_name.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_scopes.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
@@ -105,8 +106,11 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/create_node_command.cpp
 )
 
+target_compile_options(MoleEditor PRIVATE ${MOLE_COMPILE_OPTIONS})
+
 target_link_libraries(MoleEditor
         PRIVATE
+
         MoleCore
         glfw
         reproc++
@@ -141,15 +145,9 @@ if(APPLE)
             PRIVATE
             "-framework Cocoa"
             "-framework QuartzCore"
-            "-framework Metal"
-            "-framework MetalKit"
             "-framework CoreGraphics"
             "-framework CoreFoundation"
             "-framework CoreServices"
-    )
-
-    target_include_directories(MoleEditor PRIVATE
-            "${CMAKE_SOURCE_DIR}/external/metal-cpp"
     )
 endif()
 

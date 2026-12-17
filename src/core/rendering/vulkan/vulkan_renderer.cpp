@@ -62,6 +62,7 @@ struct LayoutAccess {
 
 /// Source stage/access for a barrier out of `layout`, as left by this renderer.
 LayoutAccess get_src_access(vk::ImageLayout layout) {
+  // Only the layouts this renderer leaves images in are handled; everything else (eUndefined) takes the default.
   switch (layout) {
     case vk::ImageLayout::eShaderReadOnlyOptimal:
       return LayoutAccess{
@@ -84,7 +85,7 @@ LayoutAccess get_src_access(vk::ImageLayout layout) {
 
 } // namespace
 
-VulkanRenderer::VulkanRenderer(const RenderingContext& context) : 
+VulkanRenderer::VulkanRenderer(const RenderingContext& context) :
   asset_manager(context.resources_context->asset_manager),
   logger(context.resources_context->os_context->logger),
   material_pool(context.resources_context->material_pool) {}
@@ -96,34 +97,28 @@ VulkanRenderer::~VulkanRenderer() {
   }
 }
 
-Result<std::unique_ptr<VulkanRenderer>> VulkanRenderer::create(RenderingContext& context) {
+Result<std::unique_ptr<VulkanRenderer>> VulkanRenderer::create(const RenderingContext& context) {
   std::unique_ptr<VulkanRenderer> renderer(new VulkanRenderer(context));
-  MOLE_TRY(renderer->init(context));
+
+  MOLE_TRY_ASSIGN(renderer->vk_context, VulkanContext::create());
+  renderer->logger->trace("Vulkan Context created successfully");
+
+  MOLE_TRY_ASSIGN(renderer->memory_allocator, VulkanMemoryAllocator::create(*renderer->vk_context));
+  renderer->logger->trace("VMA Allocator created successfully");
+
+  MOLE_TRY(renderer->create_command_pool());
+
+  MOLE_TRY_ASSIGN(renderer->material_handler, VulkanMaterialHandler::create(renderer->vk_context.get(), renderer->memory_allocator.get(), renderer->frames_rendered.get(), context));
+  renderer->logger->trace("Material Handler created successfully");
+
+  MOLE_TRY(renderer->create_descriptor_set_layout());
+
+  renderer->pipeline_cache = std::make_unique<VulkanPipelineCache>(renderer->vk_context.get(), renderer->material_handler.get(), &renderer->descriptor_set_layout);
+
+  MOLE_TRY(renderer->create_frame_data());
+
+  renderer->logger->info("Vulkan Renderer initialized successfully");
   return std::move(renderer);
-}
-
-Result<void> VulkanRenderer::init(RenderingContext& context) {
-  frames_rendered = std::make_unique<Counter>();
-
-  MOLE_TRY_ASSIGN(vk_context, VulkanContext::create());
-  logger->trace("Vulkan Context created successfully");
-
-  MOLE_TRY_ASSIGN(memory_allocator, VulkanMemoryAllocator::create(*vk_context));
-  logger->trace("VMA Allocator created successfully");
-
-  MOLE_TRY(create_command_pool());
-
-  MOLE_TRY_ASSIGN(material_handler, VulkanMaterialHandler::create(*vk_context, *memory_allocator, *frames_rendered, context));
-  logger->trace("Material Handler created successfully");
-
-  MOLE_TRY(create_descriptor_set_layout());
-
-  pipeline_cache = std::make_unique<VulkanPipelineCache>(*vk_context, *material_handler, descriptor_set_layout);
-
-  MOLE_TRY(create_frame_data());
-
-  logger->info("Vulkan Renderer initialized successfully");
-  return mole::ok();
 }
 
 Result<void> VulkanRenderer::create_command_pool() {
@@ -167,8 +162,7 @@ Result<void> VulkanRenderer::create_descriptor_set_layout() {
     .pBindings = bindings.data()
   };
 
-  auto vkr_create_desc_set_layout =
-      vk_context->get_logical_device().createDescriptorSetLayout(descriptor_set_layout_info);
+  auto vkr_create_desc_set_layout = vk_context->get_logical_device().createDescriptorSetLayout(descriptor_set_layout_info);
   if (vkr_create_desc_set_layout.result != vk::Result::eSuccess) {
     return vk_fail(vkr_create_desc_set_layout.result, "Failed to create descriptor set layout");
   }
@@ -233,12 +227,10 @@ Result<void> VulkanRenderer::create_frame_data() {
 
     frame.command_buffer = std::move(vkr_cmd_buffers.value[i]);
 
-    MOLE_TRY_ASSIGN(frame.uniform_buffer, memory_allocator->create_buffer(vk::BufferUsageFlagBits::eUniformBuffer,
-                                                                          ubo_stride * MAX_PASSES_PER_FRAME));
+    MOLE_TRY_ASSIGN(frame.uniform_buffer, memory_allocator->create_buffer(vk::BufferUsageFlagBits::eUniformBuffer, ubo_stride * MAX_PASSES_PER_FRAME));
     frame.uniform_buffer_mapped = static_cast<std::byte*>(frame.uniform_buffer.getAllocation().getInfo().pMappedData);
 
-    MOLE_TRY_ASSIGN(frame.quad_buffer,
-                    memory_allocator->create_buffer(vk::BufferUsageFlagBits::eStorageBuffer, sizeof(Quad) * MAX_QUADS));
+    MOLE_TRY_ASSIGN(frame.quad_buffer, memory_allocator->create_buffer(vk::BufferUsageFlagBits::eStorageBuffer, sizeof(Quad) * MAX_QUADS));
     frame.quad_buffer_mapped = static_cast<Quad*>(frame.quad_buffer.getAllocation().getInfo().pMappedData);
 
     vk::DescriptorSetLayout raw_ubo_layout = *descriptor_set_layout;
@@ -381,10 +373,7 @@ Result<bool> VulkanRenderer::begin_pass(RenderTargetID target, const PassOptions
   // 2. Transition to color attachment (contents are discarded when clearing)
   const vk::ImageLayout old_layout = options.clear_color ? vk::ImageLayout::eUndefined : *pass.layout;
   const LayoutAccess src = get_src_access(*pass.layout);
-  transition_image_layout(frame.command_buffer, pass.image, old_layout, vk::ImageLayout::eColorAttachmentOptimal,
-                          src.access,
-                          vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead,
-                          src.stage, vk::PipelineStageFlagBits2::eColorAttachmentOutput);
+  transition_image_layout(frame.command_buffer, pass.image, old_layout, vk::ImageLayout::eColorAttachmentOptimal, src.access, vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead, src.stage, vk::PipelineStageFlagBits2::eColorAttachmentOutput);
   *pass.layout = vk::ImageLayout::eColorAttachmentOptimal;
 
   // 3. Begin rendering
@@ -413,9 +402,7 @@ Result<bool> VulkanRenderer::begin_pass(RenderTargetID target, const PassOptions
   frame.command_buffer.beginRendering(rendering_info);
 
   // 4. Dynamic viewport/scissor from the target extent (negative height flips Y)
-  frame.command_buffer.setViewport(0, vk::Viewport(0.0f, static_cast<float>(extent.height),
-                                                   static_cast<float>(extent.width),
-                                                   -static_cast<float>(extent.height), 0.0f, 1.0f));
+  frame.command_buffer.setViewport(0, vk::Viewport(0.0f, static_cast<float>(extent.height), static_cast<float>(extent.width), -static_cast<float>(extent.height), 0.0f, 1.0f));
   frame.command_buffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), extent));
 
   // 5. Remember the pass
@@ -446,11 +433,7 @@ Result<void> VulkanRenderer::end_pass() {
   frame.command_buffer.endRendering();
 
   if (pass.is_offscreen) {
-    transition_image_layout(frame.command_buffer, pass.image, vk::ImageLayout::eColorAttachmentOptimal,
-                            vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eColorAttachmentWrite,
-                            vk::AccessFlagBits2::eShaderSampledRead,
-                            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                            vk::PipelineStageFlagBits2::eFragmentShader);
+    transition_image_layout(frame.command_buffer, pass.image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, vk::AccessFlagBits2::eColorAttachmentWrite, vk::AccessFlagBits2::eShaderSampledRead, vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eFragmentShader);
     *pass.layout = vk::ImageLayout::eShaderReadOnlyOptimal;
   }
 
@@ -484,22 +467,26 @@ void VulkanRenderer::record_draws(FrameData& frame, const ActivePass& pass) {
 
     MaterialID batch_mat_id = batch_materials_pool[batch.first_material_offset];
     auto r_vert = material_pool->get_vertex_shader(batch_mat_id);
+    if (!r_vert) {
+      logger->error(r_vert.failure(), "VulkanRenderer: skipping batch, no vertex shader for material {}", batch_mat_id.id);
+      continue;
+    }
     auto r_frag = material_pool->get_fragment_shader(batch_mat_id);
-    if (!r_vert || !r_frag) {
-      logger->error("VulkanRenderer::end_pass failed to get shaders for batch");
+    if (!r_frag) {
+      logger->error(r_frag.failure(), "VulkanRenderer: skipping batch, no fragment shader for material {}", batch_mat_id.id);
       continue;
     }
 
     auto r_get_pipeline = pipeline_cache->get(r_vert.value(), r_frag.value(), pass.format);
     if (!r_get_pipeline) {
-      logger->error(r_get_pipeline.failure(), "VulkanRenderer::end_pass failed to get pipeline");
+      logger->error(r_get_pipeline.failure(), "VulkanRenderer: skipping batch, no pipeline for material {}", batch_mat_id.id);
       continue;
     }
 
-    VulkanPipeline* pipeline = r_get_pipeline.value();
-    pipeline->bind(frame.command_buffer);
+    VulkanPipeline& pipeline = r_get_pipeline.value();
+    pipeline.bind(frame.command_buffer);
 
-    frame.command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline->get_layout(), 0, sets, ubo_offset);
+    frame.command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline.get_layout(), 0, sets, ubo_offset);
 
     const uint32_t first_vertex = static_cast<uint32_t>(quad_cursor + batch.first_quad) * 6;
     frame.command_buffer.draw(batch.quad_count * 6, 1, first_vertex, 0);
@@ -516,8 +503,7 @@ std::vector<MaterialID> VulkanRenderer::get_needed_pass_materials() {
     needed_materials.push_back(cmd.material_id);
   }
 
-  std::sort(needed_materials.begin(), needed_materials.end(),
-            [](const MaterialID& a, const MaterialID& b) { return a.id < b.id; });
+  std::sort(needed_materials.begin(), needed_materials.end(), [](const MaterialID& a, const MaterialID& b) { return a.id < b.id; });
   needed_materials.erase(std::unique(needed_materials.begin(), needed_materials.end()), needed_materials.end());
   return needed_materials;
 }
@@ -539,10 +525,7 @@ Result<void> VulkanRenderer::end_frame() {
   for (PresenterID presenter_id : acquired_presenters) {
     VulkanPresenter& presenter = *presenters.get(presenter_id)->presenter;
     vk::ImageLayout& layout = presenter.get_acquired_image_layout();
-    transition_image_layout(frame.command_buffer, presenter.get_acquired_image(), layout,
-                            vk::ImageLayout::ePresentSrcKHR, vk::AccessFlagBits2::eColorAttachmentWrite, {},
-                            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                            vk::PipelineStageFlagBits2::eBottomOfPipe);
+    transition_image_layout(frame.command_buffer, presenter.get_acquired_image(), layout, vk::ImageLayout::ePresentSrcKHR, vk::AccessFlagBits2::eColorAttachmentWrite, {}, vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eBottomOfPipe);
     layout = vk::ImageLayout::ePresentSrcKHR;
 
     wait_semaphores.push_back(*presenter.get_image_available(current_frame));
@@ -629,8 +612,8 @@ Result<RenderTargetID> VulkanRenderer::create_render_target(const RenderTargetOp
   return render_targets.insert(RenderTargetEntry{std::move(render_target)});
 }
 
-Result<PresenterID> VulkanRenderer::create_presenter(const IWindow* window) {
-  MOLE_TRY_ASSIGN(std::unique_ptr<VulkanPresenter> presenter, VulkanPresenter::create(*vk_context, window));
+Result<PresenterID> VulkanRenderer::create_presenter(IWindow* window) {
+  MOLE_TRY_ASSIGN(std::unique_ptr<VulkanPresenter> presenter, VulkanPresenter::create(vk_context.get(), window));
 
   const PresenterID presenter_id = presenters.insert(PresenterEntry{
     .presenter = std::move(presenter),
@@ -742,11 +725,7 @@ Result<PresenterInfo> VulkanRenderer::get_info(PresenterID presenter) const {
   return info;
 }
 
-void VulkanRenderer::transition_image_layout(vk::raii::CommandBuffer& cmd_buffer, vk::Image image,
-                                             vk::ImageLayout old_layout, vk::ImageLayout new_layout,
-                                             vk::AccessFlags2 src_access_mask, vk::AccessFlags2 dst_access_mask,
-                                             vk::PipelineStageFlags2 src_stage_mask,
-                                             vk::PipelineStageFlags2 dst_stage_mask) {
+void VulkanRenderer::transition_image_layout(vk::raii::CommandBuffer& cmd_buffer, vk::Image image, vk::ImageLayout old_layout, vk::ImageLayout new_layout, vk::AccessFlags2 src_access_mask, vk::AccessFlags2 dst_access_mask, vk::PipelineStageFlags2 src_stage_mask, vk::PipelineStageFlags2 dst_stage_mask) {
   vk::ImageMemoryBarrier2 barrier{
     .srcStageMask = src_stage_mask,
     .srcAccessMask = src_access_mask,
@@ -790,9 +769,8 @@ void* VulkanRenderer::get_native_handle(ERendererNativeHandle type) const {
       return to_native_handle_ptr(static_cast<VkQueue>(*vk_context->get_graphics_queue()));
     case ERendererNativeHandle::ActiveCommandBuffer:
       return to_native_handle_ptr(static_cast<VkCommandBuffer>(*frames[current_frame].command_buffer));
-    default:
-      return nullptr;
   }
+  return nullptr;
 }
 
 void* VulkanRenderer::get_native_handle(RenderTargetID target, ERenderTargetNativeHandle type) const {
@@ -816,9 +794,8 @@ void* VulkanRenderer::get_native_handle(RenderTargetID target, ERenderTargetNati
       return to_native_handle_ptr(static_cast<VkImage>(image));
     case ERenderTargetNativeHandle::ImageView:
       return to_native_handle_ptr(static_cast<VkImageView>(image_view));
-    default:
-      return nullptr;
   }
+  return nullptr;
 }
 
 void* VulkanRenderer::get_native_handle(PresenterID presenter) const {
@@ -848,28 +825,27 @@ void VulkanRenderer::build_batches() {
 
   if (pending_commands.empty()) return;
 
-  // 2. Sort all commands for the frame
-  std::stable_sort(
-      pending_commands.begin(), pending_commands.end(), [this](const RenderQuadCommand& a, const RenderQuadCommand& b) {
-        if (a.z_index != b.z_index) {
-          return a.z_index < b.z_index; // Primary: Z-Index (Back to front)
-        }
+  // 2. Sort all commands for the frame. A material without shaders sorts under key 0; record_draws logs it when drawing.
+  std::stable_sort(pending_commands.begin(), pending_commands.end(), [this](const RenderQuadCommand& a, const RenderQuadCommand& b) {
+    if (a.z_index != b.z_index) {
+      return a.z_index < b.z_index; // Primary: Z-Index (Back to front)
+    }
 
-        auto r_va = material_pool->get_vertex_shader(a.material_id);
-        auto r_fa = material_pool->get_fragment_shader(a.material_id);
-        auto r_vb = material_pool->get_vertex_shader(b.material_id);
-        auto r_fb = material_pool->get_fragment_shader(b.material_id);
+    auto r_va = material_pool->get_vertex_shader(a.material_id);
+    auto r_fa = material_pool->get_fragment_shader(a.material_id);
+    auto r_vb = material_pool->get_vertex_shader(b.material_id);
+    auto r_fb = material_pool->get_fragment_shader(b.material_id);
 
-        CombinedShaderKey shaders_a{r_va ? r_va.value().get_packed_id() : 0, r_fa ? r_fa.value().get_packed_id() : 0};
-        CombinedShaderKey shaders_b{r_vb ? r_vb.value().get_packed_id() : 0, r_fb ? r_fb.value().get_packed_id() : 0};
+    CombinedShaderKey shaders_a{r_va ? r_va.value().get_packed_id() : 0, r_fa ? r_fa.value().get_packed_id() : 0};
+    CombinedShaderKey shaders_b{r_vb ? r_vb.value().get_packed_id() : 0, r_fb ? r_fb.value().get_packed_id() : 0};
 
-        if (shaders_a != shaders_b) {
-          return shaders_a < shaders_b; // Secondary: Shader ID
-        }
+    if (shaders_a != shaders_b) {
+      return shaders_a < shaders_b; // Secondary: Shader ID
+    }
 
-        // Tertiary: Material ID (using the underlying 64-bit int for grouping)
-        return a.material_id.id < b.material_id.id;
-      });
+    // Tertiary: Material ID (using the underlying 64-bit int for grouping)
+    return a.material_id.id < b.material_id.id;
+  });
 
   // 3. Pre-allocate quad memory to prevent reallocations
   quads.reserve(pending_commands.size());
@@ -886,10 +862,10 @@ void VulkanRenderer::build_batches() {
     }
     uint32_t gpu_material_index = r_get_mat_idx.value();
 
+    // Missing shaders batch under key 0, same as in the sort above; record_draws logs the failure.
     auto r_vert = material_pool->get_vertex_shader(cmd.material_id);
     auto r_frag = material_pool->get_fragment_shader(cmd.material_id);
-    CombinedShaderKey shader_key{r_vert ? r_vert.value().get_packed_id() : 0,
-                                 r_frag ? r_frag.value().get_packed_id() : 0};
+    CombinedShaderKey shader_key{r_vert ? r_vert.value().get_packed_id() : 0, r_frag ? r_frag.value().get_packed_id() : 0};
 
     // Check if we need a new batch (only breaks on shader change)
     if (!current_shader.has_value() || shader_key != current_shader.value()) {

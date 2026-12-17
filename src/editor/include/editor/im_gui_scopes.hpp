@@ -79,7 +79,24 @@ private:
   bool open;
 };
 
-/** @brief ImGui::BeginDragDropSource / ImGui::EndDragDropSource. The end call happens only if the source is active. */
+/** @brief ImGui::BeginCombo / ImGui::EndCombo. EndCombo() is called only if the combo is open. */
+class [[nodiscard]] ImGuiComboScope {
+public:
+  /** @param combo_flags ImGuiComboFlags */
+  explicit ImGuiComboScope(const char* label, const char* preview_value, int combo_flags = 0);
+  ~ImGuiComboScope();
+
+  ImGuiComboScope(const ImGuiComboScope&) = delete;
+  ImGuiComboScope& operator=(const ImGuiComboScope&) = delete;
+
+  explicit operator bool() const;
+
+private:
+  bool open;
+};
+
+/** @brief ImGui::BeginDragDropSource / ImGui::EndDragDropSource.
+ The end call happens only if the source is active. */
 class [[nodiscard]] ImGuiDragDropSourceScope {
 public:
   /** @param drag_drop_flags ImGuiDragDropFlags */

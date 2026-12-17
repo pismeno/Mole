@@ -32,7 +32,8 @@ public:
     auto* pool = get_pool<T>();
 
     if (pool->contains(uuid)) {
-      return pool->load(uuid);
+      MOLE_TRY_ASSIGN(AssetHandle<T> handle, pool->load(uuid), "asset {}", uuid.to_string());
+      return handle;
     }
 
     for (const auto& [type, other_pool] : asset_pools) {
@@ -47,7 +48,8 @@ public:
       return mole::fail(std::format("asset {}: requested type {} does not match type {} in the asset header", uuid.to_string(), static_cast<int>(T::ASSET_TYPE), static_cast<int>(header.asset_type)));
     }
 
-    return pool->load(uuid);
+    MOLE_TRY_ASSIGN(AssetHandle<T> handle, pool->load(uuid), "asset {}", uuid.to_string());
+    return handle;
   }
 
   void unload(UUID uuid);
@@ -74,11 +76,10 @@ public:
   /**
    * @return Result containing a unique pointer to the created manager, or an error.
    */
-  static Result<std::unique_ptr<AssetManager>> create(ResourcesContext& context);
+  static Result<std::unique_ptr<AssetManager>> create(const ResourcesContext& context);
 
 private:
-  AssetManager() = default;
-  Result<void> init(ResourcesContext& context);
+  explicit AssetManager(const ResourcesContext& context);
 
   /**
    * @return Pointer to the type-specific AssetPool, creating it if it does not yet exist.

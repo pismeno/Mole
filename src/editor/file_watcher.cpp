@@ -17,7 +17,8 @@
 
 namespace mole {
 
-FileWatcher::FileWatcher(std::filesystem::path watch_path) : watch_path(std::move(watch_path)) {}
+FileWatcher::FileWatcher(std::filesystem::path watch_path) :
+  watch_path(std::move(watch_path)) {}
 
 FileWatcher::~FileWatcher() {
   // wtr::watch's destructor joins its thread; its callback uses mutex/pending_events, which would otherwise die first
@@ -48,7 +49,7 @@ void FileWatcher::start() {
       case wtr::event::effect_type::create: push_event(event.path_name, EFileWatchEventType::Created, path_type, {}); break;
       case wtr::event::effect_type::destroy: push_event(event.path_name, EFileWatchEventType::Deleted, path_type, {}); break;
       case wtr::event::effect_type::rename: push_event(event.path_name, EFileWatchEventType::Renamed, path_type, event.associated ? event.associated->path_name : std::filesystem::path{}); break;
-      default: break;
+      default: break; // owner/other effects: not file content changes
     }
   });
 }

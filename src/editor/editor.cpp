@@ -65,7 +65,11 @@ Result<std::unique_ptr<Editor>> Editor::create() {
 }
 
 Result<void> Editor::create_window() {
-  WindowOptions window_options = {.logical_width = 800, .logical_height = 600, .title = "Mole Editor"};
+  WindowOptions window_options{
+    .logical_width = 800,
+    .logical_height = 600,
+    .title = "Mole Editor"
+  };
 
   MOLE_TRY_ASSIGN(window, IWindow::create(window_options));
 
@@ -124,7 +128,9 @@ Result<void> Editor::init_node_system_context() {
 }
 
 Result<void> Editor::init_rendering_context() {
-  rendering_context = {.resources_context = &resources_context};
+  rendering_context = RenderingContext{
+    .resources_context = &resources_context
+  };
 
   bindless_texture_registry = std::make_unique<BindlessTextureRegistry>();
   rendering_context.bindless_texture_registry = bindless_texture_registry.get();

@@ -40,9 +40,10 @@ public:
 private:
   Scene* scene;
   SceneSelection* selection;
+  ManagerReflectorBinder<JsonReadReflector>* read_binder;
+  ManagerReflectorBinder<JsonWriteReflector>* write_binder;
+
   CommandHistory* command_history;
-  const ManagerReflectorBinder<JsonReadReflector>* read_binder;
-  const ManagerReflectorBinder<JsonWriteReflector>* write_binder;
 };
 
 } // mole

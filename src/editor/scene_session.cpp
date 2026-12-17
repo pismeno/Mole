@@ -30,43 +30,41 @@ namespace mole {
 
 SceneSession::~SceneSession() = default;
 
-Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
-  std::unique_ptr<SceneSession> session(new SceneSession());
-  MOLE_TRY(session->init(context, project_assets, std::move(scene_asset_path)));
-  return std::move(session);
-}
+SceneSession::SceneSession(const EditorContext& context, ProjectAssets* project_assets) :
+  project_assets(project_assets),
+  editor_context(&context),
+  action_registry(context.action_registry) {}
 
-Result<void> SceneSession::init(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
+Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path) {
+  std::unique_ptr<SceneSession> session(new SceneSession(context, project_assets));
   const NodeSystemContext& node_system_context = *context.node_system_context;
-  this->project_assets = project_assets;
-  editor_context = &context;
-  action_registry = context.action_registry;
 
   // The document owns the scene, so it comes first: everything below captures scene_context.scene
-  MOLE_TRY_ASSIGN(scene_document, SceneDocument::create(context, std::move(scene_asset_path), project_assets));
-  selection = std::make_unique<SceneSelection>();
-  read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
-  write_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonWriteReflector>();
-  command_history = std::make_unique<CommandHistory>();
+  MOLE_TRY_ASSIGN(session->scene_document, SceneDocument::create(context, std::move(scene_asset_path), project_assets));
+  session->selection = std::make_unique<SceneSelection>();
+  session->read_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonReadReflector>();
+  session->write_binder = node_system_context.manager_reflector_binder_factory->create_binder<JsonWriteReflector>();
+  session->command_history = std::make_unique<CommandHistory>();
 
+  SceneContext& scene_context = session->scene_context;
   scene_context = SceneContext{
-    .scene = &scene_document->get_scene(),
-    .scene_document = scene_document.get(),
-    .selection = selection.get(),
-    .command_history = command_history.get(),
-    .read_binder = read_binder.get(),
-    .write_binder = write_binder.get()
+    .scene = &session->scene_document->get_scene(),
+    .scene_document = session->scene_document.get(),
+    .selection = session->selection.get(),
+    .command_history = session->command_history.get(),
+    .read_binder = session->read_binder.get(),
+    .write_binder = session->write_binder.get()
   };
 
-  node_operations = std::make_unique<NodeOperations>(scene_context);
-  scene_context.node_operations = node_operations.get();
+  session->node_operations = std::make_unique<NodeOperations>(scene_context);
+  scene_context.node_operations = session->node_operations.get();
 
   MOLE_TRY_ASSIGN(std::unique_ptr<GameViewportPanel> game_viewport_panel, GameViewportPanel::create(context, scene_context));
-  panels.push_back(std::move(game_viewport_panel));
-  panels.push_back(std::make_unique<SceneHierarchyPanel>(context, scene_context, project_assets));
-  panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene_context));
+  session->panels.push_back(std::move(game_viewport_panel));
+  session->panels.push_back(std::make_unique<SceneHierarchyPanel>(context, scene_context, project_assets));
+  session->panels.push_back(std::make_unique<NodeInspectorPanel>(context, scene_context));
 
-  return mole::ok();
+  return std::move(session);
 }
 
 void SceneSession::update() {

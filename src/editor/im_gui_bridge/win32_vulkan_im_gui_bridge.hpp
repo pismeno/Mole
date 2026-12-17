@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "editor/iim_gui_bridge.hpp"
-#include "osal/ifile_system.hpp"
 #include "rendering/renderer_types.hpp"
 #include "utils/result.hpp"
 
@@ -31,6 +30,7 @@ public:
   void release_texture(RenderTargetID target) override;
 
   static Result<std::unique_ptr<Win32VulkanImGuiBridge>> create(const EditorContext& context, void* window_handle, PresenterID presenter);
+
 private:
   explicit Win32VulkanImGuiBridge(const EditorContext& context, void* window_handle, PresenterID presenter);
 
@@ -44,10 +44,9 @@ private:
     VkDescriptorSet descriptor_set;
   };
 
-  Result<void> init(IFileSystem* file_system);
   void free_retired_textures();
 
-    void* window_handle;
+  void* window_handle;
   PresenterID presenter;
   uint32_t frames_in_flight;
 

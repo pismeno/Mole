@@ -7,6 +7,24 @@
 
 namespace mole {
 
+size_t ImageAsset::get_size_bytes() const noexcept {
+  return pixel_data.size();
+}
+
+size_t BinaryAsset::get_size_bytes() const noexcept {
+  return data.size();
+}
+
+size_t SceneAsset::get_size_bytes() const noexcept {
+  return payload.size();
+}
+
+std::string_view SceneAsset::as_string_view() const noexcept {
+  if (payload.empty()) return {};
+
+  return std::string_view(reinterpret_cast<const char*>(payload.data()), payload.size());
+}
+
 [[nodiscard]] const uint32_t* ShaderAsset::as_32bit_words() const noexcept {
   return reinterpret_cast<const uint32_t*>(data.data());
 }

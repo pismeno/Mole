@@ -1,14 +1,16 @@
 #include "editor/iim_gui_bridge.hpp"
 
+#include <format>
+
+#include "utils/result.hpp"
+
 #if defined(MOLE_PLATFORM_WINDOWS)
 #include "win32_vulkan_im_gui_bridge.hpp"
 #endif
-#include "utils/result.hpp"
 
 namespace mole {
 
-Result<std::unique_ptr<IImGuiBridge>> IImGuiBridge::create(const ImGuiBridgeOptions& options,
-                                                           const EditorContext& context) {
+Result<std::unique_ptr<IImGuiBridge>> IImGuiBridge::create(const ImGuiBridgeOptions& options, const EditorContext& context) {
   switch (options.renderer_type) {
     case ERendererType::Vulkan: {
 #if defined(MOLE_PLATFORM_WINDOWS)
@@ -18,9 +20,11 @@ Result<std::unique_ptr<IImGuiBridge>> IImGuiBridge::create(const ImGuiBridgeOpti
       return mole::fail("Vulkan ImGui bridge is only supported on Windows");
 #endif
     }
-    default:
-      return mole::fail("Unsupported renderer type for ImGui bridge");
+    case ERendererType::DirectX: {
+      return mole::fail("DirectX ImGui bridge is not yet implemented");
+    }
   }
+  return mole::fail(std::format("Unknown renderer type {}", static_cast<int>(options.renderer_type)));
 }
 
 } // mole

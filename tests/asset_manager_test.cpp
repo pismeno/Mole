@@ -32,7 +32,9 @@ TEST_CASE("AssetManager: acquire after unload uses pool without disk dependency"
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{ .os_context = &os_ctx };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -119,7 +121,9 @@ TEST_CASE("AssetManager: acquiring a missing asset yields a trace naming the ass
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{ .os_context = &os_ctx };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -136,7 +140,6 @@ TEST_CASE("AssetManager: acquiring a missing asset yields a trace naming the ass
   std::filesystem::remove_all(temp_dir);
 }
 
-
 TEST_CASE("AssetManager: an asset loaded into a released slot is valid") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());
@@ -151,7 +154,9 @@ TEST_CASE("AssetManager: an asset loaded into a released slot is valid") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{ .os_context = &os_ctx };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());

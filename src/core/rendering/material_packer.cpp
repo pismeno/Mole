@@ -17,8 +17,8 @@
 
 namespace mole {
 
-MaterialPacker::MaterialPacker(RenderingContext& rendering_context)
-    : bindless_texture_registry(rendering_context.bindless_texture_registry) {}
+MaterialPacker::MaterialPacker(const RenderingContext& rendering_context) :
+  bindless_texture_registry(rendering_context.bindless_texture_registry) {}
 
 PackedMaterial MaterialPacker::pack(const Material& material, const MaterialShaderLayout& layout) const {
   std::vector<std::byte> buffer(layout.total_size, std::byte{0});

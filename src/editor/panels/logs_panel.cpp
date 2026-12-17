@@ -12,6 +12,7 @@
 
 #include "editor/editor_context.hpp"
 #include "editor/editor_log.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "osal/ilog_sink.hpp"
 #include "utils/result.hpp"
 
@@ -69,7 +70,7 @@ constexpr ELogLevel all_log_levels[] = {
 
 } // namespace
 
-LogsPanel::LogsPanel(const EditorContext& context) : 
+LogsPanel::LogsPanel(const EditorContext& context) :
   editor_log(context.editor_log) {}
 
 Result<void> LogsPanel::render_filters(uint32_t dockspace_id) {
@@ -78,7 +79,7 @@ Result<void> LogsPanel::render_filters(uint32_t dockspace_id) {
   ImGui::SameLine();
 
   const char* preview = level_filter ? level_string(*level_filter) : "All";
-  if (ImGui::BeginCombo("##level", preview)) {
+  if (ImGuiComboScope combo{"##level", preview}) {
     bool all_selected = !level_filter.has_value();
     if (ImGui::Selectable("All", all_selected)) {
       level_filter.reset();
@@ -94,14 +95,13 @@ Result<void> LogsPanel::render_filters(uint32_t dockspace_id) {
       }
       if (is_selected) ImGui::SetItemDefaultFocus();
     }
-    ImGui::EndCombo();
   }
 
   return mole::ok();
 }
-  
+
 Result<void> LogsPanel::render(uint32_t dockspace_id) {
-  ImGui::Begin("Logs");
+  ImGuiPanelScope panel{"Logs"};
 
   MOLE_TRY(render_filters(dockspace_id));
 
@@ -116,15 +116,10 @@ Result<void> LogsPanel::render(uint32_t dockspace_id) {
     for (const EditorLogLine& line : new_lines) append_line(log_text, line, level_filter);
   }
 
-  ImGui::InputTextMultiline(
-    "##log_text", log_text.data(), log_text.size() + 1,
-    ImVec2(-FLT_MIN, -FLT_MIN),
-    ImGuiInputTextFlags_ReadOnly
-  );
-
-  ImGui::End();
+  ImGui::InputTextMultiline("##log_text", log_text.data(), log_text.size() + 1, ImVec2(-FLT_MIN, -FLT_MIN), ImGuiInputTextFlags_ReadOnly);
 
   return mole::ok();
+
 }
-  
+
 } // mole

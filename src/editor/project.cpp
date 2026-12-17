@@ -159,4 +159,8 @@ const std::string& Project::get_bootstrap_scene_asset_path() const {
   return bootstrap_scene;
 }
 
+std::string_view Project::get_name() const { return name; }
+
+const std::filesystem::path& Project::get_location() const { return location; }
+
 } // mole

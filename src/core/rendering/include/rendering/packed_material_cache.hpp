@@ -16,7 +16,7 @@ struct RenderingContext;
 
 class PackedMaterialCache {
 public:
-  explicit PackedMaterialCache(RenderingContext& context);
+  explicit PackedMaterialCache(const RenderingContext& context);
   ~PackedMaterialCache() = default;
 
   Result<PackedMaterial> get(MaterialID material_id);
@@ -33,9 +33,9 @@ private:
 
   std::vector<CacheEntry> cache;
 
-  MaterialShaderLayoutRegistry* material_shader_layout_registry = nullptr;
-  MaterialPacker* material_packer = nullptr;
-  MaterialPool* material_pool = nullptr;
+  MaterialShaderLayoutRegistry* material_shader_layout_registry;
+  MaterialPacker* material_packer;
+  MaterialPool* material_pool;
 };
 
-} // namespace mole
+} // mole

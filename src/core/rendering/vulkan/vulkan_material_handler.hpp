@@ -44,18 +44,14 @@ public:
   Result<void> prepare_materials(std::vector<MaterialID> material_ids);
   void free_unused_materials();
 
-  inline const vk::raii::DescriptorSetLayout& get_descriptor_set_layout() const { return descriptor_set_layout; }
-  inline const vk::raii::DescriptorSet& get_descriptor_set() const { return descriptor_set; }
-  Result<uint32_t> get_material_index(const MaterialID& material_id) const;
+  [[nodiscard]] const vk::raii::DescriptorSetLayout& get_descriptor_set_layout() const;
+  [[nodiscard]] const vk::raii::DescriptorSet& get_descriptor_set() const;
+  [[nodiscard]] Result<uint32_t> get_material_index(const MaterialID& material_id) const;
 
-  static Result<std::unique_ptr<VulkanMaterialHandler>> create(const VulkanContext& vk_context,
-                                                               VulkanMemoryAllocator& memory_allocator,
-                                                               const Counter& frame_counter,
-                                                               const RenderingContext& context);
+  static Result<std::unique_ptr<VulkanMaterialHandler>> create(VulkanContext* vk_context, VulkanMemoryAllocator* memory_allocator, Counter* frames_rendered, const RenderingContext& context);
 
 private:
-  explicit VulkanMaterialHandler(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator,
-                                 const Counter& frames_rendered, const RenderingContext& context);
+  explicit VulkanMaterialHandler(VulkanContext* vk_context, VulkanMemoryAllocator* memory_allocator, Counter* frames_rendered, const RenderingContext& context);
 
   struct GpuTexture {
     UUID asset_uuid;
@@ -121,11 +117,12 @@ private:
   std::unordered_map<uint64_t, uint32_t> texture_ref_counts;
 
   std::unordered_map<MaterialID, GpuMaterial> allocated_materials;
-  MaterialBufferAllocator material_allocator;
+  MaterialBufferAllocator material_allocator{MATERIAL_BUFFER_SIZE};
 
-  const Counter& frames_rendered;
-  const VulkanContext& vk_context;
-  const VulkanMemoryAllocator& memory_allocator;
+  Counter* frames_rendered;
+
+  VulkanContext* vk_context;
+  VulkanMemoryAllocator* memory_allocator;
   BindlessTextureRegistry* bindless_texture_registry;
   MaterialPool* material_pool;
   AssetManager* asset_manager;
@@ -133,4 +130,4 @@ private:
   Logger* logger;
 };
 
-} // namespace mole
+} // mole

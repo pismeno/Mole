@@ -74,4 +74,6 @@ void BindlessTextureRegistry::clear_pending_texture_uploads() {
   pending_texture_uploads.clear();
 }
 
+Result<uint32_t> BindlessTextureRegistry::get_existing_index(const AssetHandle<ImageAsset>& texture) const { return get_existing_index(texture.get_packed_id()); }
+
 } // mole

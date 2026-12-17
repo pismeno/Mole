@@ -97,7 +97,9 @@ TEST_CASE("AssetPool: SceneAsset and MaterialAsset parsing") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -217,7 +219,9 @@ TEST_CASE("MaterialPool: add MaterialAsset and UUID lookup") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -330,7 +334,9 @@ TEST_CASE("SceneFactory: instantiate_scene sets source_scene_asset") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -444,7 +450,9 @@ TEST_CASE("DrawableManager: reflect writes and reads material") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -493,7 +501,7 @@ TEST_CASE("DrawableManager: reflect writes and reads material") {
 
   // INodeResolver dummy
   class DummyResolver : public INodeResolver {
-  public:
+public:
     Result<UUID> get_uuid(NodeID) const override { return UUID{}; }
     NodeID get_node_by_uuid(const UUID) const override { return NodeID::INVALID; }
   } dummy_resolver;
@@ -525,7 +533,9 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     .file_system = fs.get(),
     .logger = &logger
   };
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());

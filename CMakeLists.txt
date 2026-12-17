@@ -42,7 +42,11 @@ add_subdirectory(external/doctest)
 add_subdirectory(external/vma-hpp)
 add_subdirectory(external/reproc)
 
+# Applied to Mole's own targets only: a switch over an enum without `default:` must handle every enumerator.
+set(MOLE_COMPILE_OPTIONS $<$<CXX_COMPILER_ID:Clang,GNU>:-Werror=switch>)
+
 # project subdirectories
 add_subdirectory(src/core)
+
 add_subdirectory(src/editor)
 add_subdirectory(tests/)

@@ -95,14 +95,12 @@ Result<std::vector<AssetRef>> parse_cooked_assets(const nlohmann::json& json) {
   return assets;
 }
 
-
 } // namespace
 
 ProjectAssets::ProjectAssets(const EditorContext& context) :
   file_system(context.os_context->file_system),
   logger(context.os_context->logger),
   asset_manager(context.resources_context->asset_manager) {}
-
 
 uint32_t ProjectAssets::get_asset_tree_version() const {
   return asset_tree_version;

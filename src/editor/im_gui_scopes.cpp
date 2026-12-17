@@ -49,7 +49,19 @@ ImGuiMenuScope::operator bool() const {
   return open;
 }
 
+ImGuiComboScope::ImGuiComboScope(const char* label, const char* preview_value, int combo_flags) :
+  open(ImGui::BeginCombo(label, preview_value, combo_flags)) {}
+
+ImGuiComboScope::~ImGuiComboScope() {
+  if (open) ImGui::EndCombo();
+}
+
+ImGuiComboScope::operator bool() const {
+  return open;
+}
+
 ImGuiDragDropSourceScope::ImGuiDragDropSourceScope(int drag_drop_flags) :
+
   open(ImGui::BeginDragDropSource(drag_drop_flags)) {}
 
 ImGuiDragDropSourceScope::~ImGuiDragDropSourceScope() {

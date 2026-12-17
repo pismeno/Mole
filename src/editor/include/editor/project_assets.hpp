@@ -21,7 +21,6 @@ class AssetManager;
 class IFileSystem;
 class Logger;
 
-
 class ProjectAssets {
 public:
   explicit ProjectAssets(const EditorContext& context);
@@ -50,11 +49,12 @@ private:
   Result<nlohmann::json> read_meta_json(const std::string& asset_path) const;
   Result<AssetTree> build_tree() const;
 
+  uint32_t asset_tree_version = 0;
+  AssetTree tree;
+
   IFileSystem* file_system;
   Logger* logger;
   AssetManager* asset_manager;
-  uint32_t asset_tree_version = 0;
-  AssetTree tree;
 };
 
-} // namespace mole
+} // mole

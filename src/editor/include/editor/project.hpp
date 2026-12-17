@@ -17,11 +17,11 @@ struct ProjectOptions {
 };
 
 class Project {
- public:
+public:
   ~Project() = default;
 
-  inline const std::string_view get_name() const { return name; }
-  inline const std::filesystem::path& get_location() const { return location; }
+  [[nodiscard]] std::string_view get_name() const;
+  [[nodiscard]] const std::filesystem::path& get_location() const;
 
   /**
    * @brief Scene opened when the project loads, as a path relative to project://assets/
@@ -41,7 +41,7 @@ class Project {
    * scene_definitions.json next to it. The bootstrap scene is not checked.
    */
   static Result<std::unique_ptr<Project>> load(std::filesystem::path location);
- private:
+private:
   explicit Project(std::string name, std::filesystem::path location, std::string bootstrap_scene);
 
   std::string name;

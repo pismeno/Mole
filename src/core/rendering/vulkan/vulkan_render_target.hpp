@@ -31,14 +31,10 @@ public:
   /** @brief Layout the image is in once all recorded commands have executed. */
   vk::ImageLayout current_layout = vk::ImageLayout::eUndefined;
 
-  static Result<std::unique_ptr<VulkanRenderTarget>> create(const VulkanContext& vk_context,
-                                                            const VulkanMemoryAllocator& memory_allocator,
-                                                            const RenderTargetOptions& options);
+  static Result<std::unique_ptr<VulkanRenderTarget>> create(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator, const RenderTargetOptions& options);
 
 private:
   explicit VulkanRenderTarget(const RenderTargetOptions& options);
-
-  Result<void> init(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator);
 
   RenderTargetOptions options;
   vma::raii::Image image = nullptr;

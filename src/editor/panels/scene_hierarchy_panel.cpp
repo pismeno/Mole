@@ -32,6 +32,7 @@ SceneHierarchyPanel::SceneHierarchyPanel(const EditorContext& context, const Sce
   editor_context(&context),
   action_registry(context.action_registry) {}
 
+
 ActionContext SceneHierarchyPanel::make_action_context(NodeID node) const {
   return ActionContext{
     .editor_context = *editor_context,

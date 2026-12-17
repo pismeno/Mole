@@ -43,34 +43,34 @@ private:
   static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);
   static void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
   static void cursor_pos_callback(GLFWwindow* window, double xpos, double ypos);
-  static void scrollCallback(GLFWwindow* window, double xoffset, double yoffset);
-  void handleKey(int key, int scancode, int action, int mods) noexcept;
-  void handleMouseButton(int button, int action, int mods) noexcept;
+  static void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
+  void handle_key(int key, int scancode, int action, int mods) noexcept;
+  void handle_mouse_button(int button, int action, int mods) noexcept;
   void handle_cursor(double xpos, double ypos) noexcept;
-  void handleScroll(double xoffset, double yoffset) noexcept;
+  void handle_scroll(double xoffset, double yoffset) noexcept;
 
   // Mouse
   static const int MAX_MOUSE_BUTTONS = 16;
-  bool currentMouseState[MAX_MOUSE_BUTTONS]{};
-  bool previousMouseState[MAX_MOUSE_BUTTONS]{};
+  bool current_mouse_state[MAX_MOUSE_BUTTONS]{};
+  bool previous_mouse_state[MAX_MOUSE_BUTTONS]{};
 
-  float mouseX = 0.0f;
-  float mouseY = 0.0f;
-  float previousMouseX = 0.0f;
-  float previousMouseY = 0.0f;
+  float mouse_x = 0.0f;
+  float mouse_y = 0.0f;
+  float previous_mouse_x = 0.0f;
+  float previous_mouse_y = 0.0f;
 
-  float scrollX = 0.0f;
-  float scrollY = 0.0f;
-  float previousScrollX = 0.0f;
-  float previousScrollY = 0.0f;
+  float scroll_x = 0.0f;
+  float scroll_y = 0.0f;
+  float previous_scroll_x = 0.0f;
+  float previous_scroll_y = 0.0f;
 
   // Keyboard
   static const int MAX_KEYS = 512;
-  bool currentKeyState[MAX_KEYS]{};
-  bool previousKeyState[MAX_KEYS]{};
+  bool current_key_state[MAX_KEYS]{};
+  bool previous_key_state[MAX_KEYS]{};
 
-  inline void endFrameKeys() noexcept;
-  inline void endFrameMouse() noexcept;
+  inline void end_frame_keys() noexcept;
+  inline void end_frame_mouse() noexcept;
 };
 
-} // namespace mole
+} // mole

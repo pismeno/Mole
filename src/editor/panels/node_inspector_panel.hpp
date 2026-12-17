@@ -37,16 +37,18 @@ public:
 private:
   Result<void> render_manager(INodeManager* manager, NodeID selected);
 
-  Scene* scene;
-  SceneSelection* selection;
-  CommandHistory* command_history;
-  const ManagerReflectorBinder<JsonReadReflector>* read_binder;
-
   std::unique_ptr<ManagerReflectorBinder<ImGuiReflector>> im_gui_binder;
 
   uint32_t seen_selection_revision = 0;
   /// Manager data of the selected node from the last frame no widget was active, keyed by manager TYPE_ID (undo "before").
   std::unordered_map<std::string, nlohmann::json> clean_snapshots;
+
+  Scene* scene;
+  SceneSelection* selection;
+  ManagerReflectorBinder<JsonReadReflector>* read_binder;
+
+  CommandHistory* command_history;
 };
+
 
 } // mole

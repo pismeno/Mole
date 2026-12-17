@@ -27,11 +27,11 @@
 namespace mole {
 
 NodeInspectorPanel::NodeInspectorPanel(const EditorContext& context, const SceneContext& scene_context) :
+  im_gui_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<ImGuiReflector>()),
   scene(scene_context.scene),
   selection(scene_context.selection),
-  command_history(scene_context.command_history),
   read_binder(scene_context.read_binder),
-  im_gui_binder(context.node_system_context->manager_reflector_binder_factory->create_binder<ImGuiReflector>()) {}
+  command_history(scene_context.command_history) {}
 
 NodeInspectorPanel::~NodeInspectorPanel() = default;
 

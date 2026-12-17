@@ -6,22 +6,7 @@
 
 namespace mole {
 
-inline const std::string asset_type_name(EAssetType type) {
-  switch (type) {
-    case EAssetType::Text: return "Text";
-    case EAssetType::GenericBinary: return "Binary";
-    case EAssetType::VertexShader: return "Vertex Shader";
-    case EAssetType::FragmentShader: return "Fragment Shader";
-    case EAssetType::ComputeShader: return "Compute Shader";
-    case EAssetType::GeometryShader: return "Geometry Shader";
-    case EAssetType::TessControlShader: return "Tess Control Shader";
-    case EAssetType::TessEvaluationShader: return "Tess Evaluation Shader";
-    case EAssetType::Image: return "Image";
-    case EAssetType::Scene: return "Scene";
-    case EAssetType::Material: return "Material";
-    case EAssetType::Unkown: break;
-  }
-  return "Unknown type";
-}
-  
+/** @brief Human-readable name of an asset type, for the editor UI. */
+[[nodiscard]] std::string asset_type_name(EAssetType type);
+
 } // mole

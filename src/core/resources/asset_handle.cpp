@@ -19,8 +19,10 @@ AssetHandle<T>::~AssetHandle() {
 }
 
 template <typename T>
-AssetHandle<T>::AssetHandle(const AssetHandle& other)
-    : pool(other.pool), index(other.index), generation(other.generation) {
+AssetHandle<T>::AssetHandle(const AssetHandle& other) :
+  pool(other.pool),
+  index(other.index),
+  generation(other.generation) {
   add_ref();
 }
 

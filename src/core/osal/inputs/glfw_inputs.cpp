@@ -8,60 +8,60 @@
 
 namespace mole {
 
-bool GlfwInputs::is_key_held(EKeyCode key) noexcept { return currentKeyState[(uint16_t)key]; }
+bool GlfwInputs::is_key_held(EKeyCode key) noexcept { return current_key_state[(uint16_t)key]; }
 
 bool GlfwInputs::is_key_pressed(EKeyCode key) noexcept {
-  return currentKeyState[(uint16_t)key] && !previousKeyState[(uint16_t)key];
+  return current_key_state[(uint16_t)key] && !previous_key_state[(uint16_t)key];
 }
 
 bool GlfwInputs::is_key_released(EKeyCode key) noexcept {
-  return !currentKeyState[(uint16_t)key] && previousKeyState[(uint16_t)key];
+  return !current_key_state[(uint16_t)key] && previous_key_state[(uint16_t)key];
 }
 
-bool GlfwInputs::is_mouse_button_held(EMouseCode button) noexcept { return currentMouseState[(uint16_t)button]; }
+bool GlfwInputs::is_mouse_button_held(EMouseCode button) noexcept { return current_mouse_state[(uint16_t)button]; }
 
 bool GlfwInputs::is_mouse_button_pressed(EMouseCode button) noexcept {
-  return currentMouseState[(uint16_t)button] && !previousMouseState[(uint16_t)button];
+  return current_mouse_state[(uint16_t)button] && !previous_mouse_state[(uint16_t)button];
 }
 
 bool GlfwInputs::is_mouse_button_released(EMouseCode button) noexcept {
-  return !currentMouseState[(uint16_t)button] && previousMouseState[(uint16_t)button];
+  return !current_mouse_state[(uint16_t)button] && previous_mouse_state[(uint16_t)button];
 }
 
-glm::vec2 GlfwInputs::get_mouse_position() noexcept { return glm::vec2(mouseX, mouseY); }
+glm::vec2 GlfwInputs::get_mouse_position() noexcept { return glm::vec2(mouse_x, mouse_y); }
 
-float GlfwInputs::get_mouse_x() noexcept { return mouseX; }
+float GlfwInputs::get_mouse_x() noexcept { return mouse_x; }
 
-float GlfwInputs::get_mouse_y() noexcept { return mouseY; }
+float GlfwInputs::get_mouse_y() noexcept { return mouse_y; }
 
 glm::vec2 GlfwInputs::get_mouse_delta() noexcept { return glm::vec2(get_mouse_delta_x(), get_mouse_delta_y()); }
 
-float GlfwInputs::get_mouse_delta_y() noexcept { return mouseY - previousMouseY; }
+float GlfwInputs::get_mouse_delta_y() noexcept { return mouse_y - previous_mouse_y; }
 
-float GlfwInputs::get_mouse_delta_x() noexcept { return mouseX - previousMouseX; }
+float GlfwInputs::get_mouse_delta_x() noexcept { return mouse_x - previous_mouse_x; }
 
-float GlfwInputs::get_scroll_x() noexcept { return scrollX; }
+float GlfwInputs::get_scroll_x() noexcept { return scroll_x; }
 
-float GlfwInputs::get_scroll_y() noexcept { return scrollY; }
+float GlfwInputs::get_scroll_y() noexcept { return scroll_y; }
 
-float GlfwInputs::get_scroll_delta_x() noexcept { return scrollX - previousScrollX; }
+float GlfwInputs::get_scroll_delta_x() noexcept { return scroll_x - previous_scroll_x; }
 
-float GlfwInputs::get_scroll_delta_y() noexcept { return scrollY - previousScrollY; }
+float GlfwInputs::get_scroll_delta_y() noexcept { return scroll_y - previous_scroll_y; }
 
 void GlfwInputs::end_frame() noexcept {
-  endFrameKeys();
-  endFrameMouse();
+  end_frame_keys();
+  end_frame_mouse();
 }
 
-inline void GlfwInputs::endFrameKeys() noexcept {
+inline void GlfwInputs::end_frame_keys() noexcept {
   for (int i = 0; i < MAX_KEYS; i++) {
-    previousKeyState[i] = currentKeyState[i];
+    previous_key_state[i] = current_key_state[i];
   }
 }
 
-inline void GlfwInputs::endFrameMouse() noexcept {
+inline void GlfwInputs::end_frame_mouse() noexcept {
   for (int i = 0; i < MAX_MOUSE_BUTTONS; i++) {
-    previousMouseState[i] = currentMouseState[i];
+    previous_mouse_state[i] = current_mouse_state[i];
   }
 }
 
@@ -69,7 +69,7 @@ void GlfwInputs::key_callback(GLFWwindow* window, int key, int scancode, int act
   auto* mole_window = static_cast<GlfwWindow*>(glfwGetWindowUserPointer(window));
 
   if (mole_window) {
-    mole_window->inputs.handleKey(key, scancode, action, mods);
+    mole_window->inputs.handle_key(key, scancode, action, mods);
   }
 }
 
@@ -77,7 +77,7 @@ void GlfwInputs::mouse_button_callback(GLFWwindow* window, int button, int actio
   auto* mole_window = static_cast<GlfwWindow*>(glfwGetWindowUserPointer(window));
 
   if (mole_window) {
-    mole_window->inputs.handleMouseButton(button, action, mods);
+    mole_window->inputs.handle_mouse_button(button, action, mods);
   }
 }
 
@@ -89,37 +89,37 @@ void GlfwInputs::cursor_pos_callback(GLFWwindow* window, double xpos, double ypo
   }
 }
 
-void GlfwInputs::scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
+void GlfwInputs::scroll_callback(GLFWwindow* window, double xoffset, double yoffset) {
   auto* mole_window = static_cast<GlfwWindow*>(glfwGetWindowUserPointer(window));
 
   if (mole_window) {
-    mole_window->inputs.handleScroll(xoffset, yoffset);
+    mole_window->inputs.handle_scroll(xoffset, yoffset);
   }
 }
 
-void GlfwInputs::handleKey(int key, int scancode, int action, int mods) noexcept {
+void GlfwInputs::handle_key(int key, int scancode, int action, int mods) noexcept {
   if (key < 0 || key >= MAX_KEYS) {
     return; // Ignore out-of-bounds keys
   }
 
   // Converting to local key codes is not needed, since GLFW codes are matching with ours
   if (action == GLFW_PRESS) {
-    currentKeyState[key] = true;
+    current_key_state[key] = true;
   } else if (action == GLFW_RELEASE) {
-    currentKeyState[key] = false;
+    current_key_state[key] = false;
   }
 }
 
-void GlfwInputs::handleMouseButton(int button, int action, int mods) noexcept {
+void GlfwInputs::handle_mouse_button(int button, int action, int mods) noexcept {
   if (button < 0 || action >= MAX_MOUSE_BUTTONS) {
     return; // Ignore out-of-bounds keys
   }
 
   // Converting to local key codes is not needed, since GLFW codes are matching with ours
   if (action == GLFW_PRESS) {
-    currentMouseState[button] = true;
+    current_mouse_state[button] = true;
   } else if (action == GLFW_RELEASE) {
-    currentMouseState[button] = false;
+    current_mouse_state[button] = false;
   }
 }
 
@@ -127,16 +127,16 @@ void GlfwInputs::handle_cursor(double xpos, double ypos) noexcept {
   auto x = (float)xpos;
   auto y = (float)ypos;
 
-  mouseX = x;
-  mouseY = y;
+  mouse_x = x;
+  mouse_y = y;
 }
 
-void GlfwInputs::handleScroll(double xoffset, double yoffset) noexcept {
+void GlfwInputs::handle_scroll(double xoffset, double yoffset) noexcept {
   auto x = (float)xoffset;
   auto y = (float)yoffset;
 
-  scrollX = x;
-  scrollY = y;
+  scroll_x = x;
+  scroll_y = y;
 }
 
-} // namespace mole
+} // mole

@@ -150,8 +150,7 @@ void TransformManager::update_node_hierarchy(NodeID node_id, const glm::mat3& pa
     float shx = transform->local_shear.x;
     float shy = transform->local_shear.y;
 
-    glm::mat3 local_mat(sx * (cos - sin * shy), sx * (sin + cos * shy), 0.0f, sy * (cos * shx - sin),
-                        sy * (sin * shx + cos), 0.0f, transform->local_position.x, transform->local_position.y, 1.0f);
+    glm::mat3 local_mat(sx * (cos - sin * shy), sx * (sin + cos * shy), 0.0f, sy * (cos * shx - sin), sy * (sin * shx + cos), 0.0f, transform->local_position.x, transform->local_position.y, 1.0f);
 
     my_global_mat = parent_global_mat * local_mat;
 
@@ -340,8 +339,7 @@ void TransformManager::on_node_reparented(NodeID node_id, NodeID new_parent_id, 
   detach_from_old_logical_parent(node_id, old_parent_id);
   attach_to_new_logical_parent(node_id, new_parent_id);
 
-  logical_node_parents[node_id.index()] =
-      (new_parent_id != NodeID::INVALID) ? new_parent_id.index() : NodeID::INVALID.index();
+  logical_node_parents[node_id.index()] = (new_parent_id != NodeID::INVALID) ? new_parent_id.index() : NodeID::INVALID.index();
 
   // Next, we walk UP the logical tree to figure out what spatial transform we actually belong to
   NodeID nearest_spatial_parent = find_nearest_spatial_parent(node_id);
@@ -367,4 +365,8 @@ void TransformManager::on_scene_clear() noexcept {
   }
 }
 
-} // namespace mole
+const glm::mat3x3& TransformManager::get_global_matrix(NodeID node_id) const noexcept { return global_matrices[node_id.index()]; }
+
+const std::vector<glm::mat3x3>& TransformManager::get_all_matrices() const noexcept { return global_matrices; }
+
+} // mole

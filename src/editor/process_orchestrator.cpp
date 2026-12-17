@@ -36,8 +36,7 @@ void ProcessOrchestrator::update() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }
@@ -81,8 +80,7 @@ void ProcessOrchestrator::update() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }
@@ -92,8 +90,7 @@ void ProcessOrchestrator::flush_and_wait() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }

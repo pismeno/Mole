@@ -16,13 +16,13 @@
 
 namespace mole {
 
-EditNodeManagerCommand::EditNodeManagerCommand(Scene* scene, const ReadBinder* read_binder, UUID node_uuid, std::string type_id, nlohmann::json before, nlohmann::json after) :
-  scene(scene),
-  read_binder(read_binder),
+EditNodeManagerCommand::EditNodeManagerCommand(Scene* scene, ReadBinder* read_binder, UUID node_uuid, std::string type_id, nlohmann::json before, nlohmann::json after) :
   node_uuid(node_uuid),
   type_id(std::move(type_id)),
   before(std::move(before)),
-  after(std::move(after)) {}
+  after(std::move(after)),
+  scene(scene),
+  read_binder(read_binder) {}
 
 Result<void> EditNodeManagerCommand::execute() {
   return apply(*scene, *read_binder, node_uuid, type_id, after);

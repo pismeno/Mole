@@ -44,8 +44,10 @@ private:
   /** @brief Ancestors of a newly selected node, forced open for one frame so the node is visible. */
   std::vector<NodeID> reveal_ancestors;
 
-  SceneContext scene_context; // copy of the session's view (plain pointers, fixed after SceneSession::init)
+  SceneContext scene_context; // copy of the session's view (plain pointers, fixed after SceneSession::create)
+
   Scene* scene;
+
   SceneSelection* selection;
   NodeOperations* node_operations;
   ProjectAssets* project_assets;

@@ -15,7 +15,7 @@
 namespace mole {
 
 class Subprocess {
- public:
+public:
   ~Subprocess();
 
   std::vector<std::string> poll_output();
@@ -26,7 +26,7 @@ class Subprocess {
 
   static Result<std::unique_ptr<Subprocess>> create(const std::vector<std::string>& command);
 
- private:
+private:
   explicit Subprocess() = default;
 
   Result<void> start(const std::vector<std::string>& command);
@@ -39,7 +39,7 @@ class Subprocess {
 
   std::atomic<bool> running{false};
 
-  // Buffer used by the background thread to assemble fragmented pipe chunks 
+  // Buffer used by the background thread to assemble fragmented pipe chunks
   // into clean, unbroken lines before pushing to the queue.
   std::string line_buffer;
 };

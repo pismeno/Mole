@@ -31,7 +31,7 @@ public:
   virtual void write(ELogLevel level, std::string_view message, std::chrono::system_clock::time_point time) = 0;
 
   /** @brief Flushes buffered output. Called with the Logger's lock held; must never log through the Logger. */
-  virtual void flush() {}
+  virtual void flush();
 };
 
 } // mole

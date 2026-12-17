@@ -8,9 +8,9 @@
 namespace mole {
 
 using EngineManagers = ManagerList<
-  TransformManager, 
-  DrawableManager, 
+  TransformManager,
+  DrawableManager,
   CameraManager
 >;
-  
+
 } // mole

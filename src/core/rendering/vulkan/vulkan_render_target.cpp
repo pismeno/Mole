@@ -29,23 +29,17 @@ vk::Format to_vk_format(ERenderTargetFormat format) {
   return vk::Format::eUndefined;
 }
 
-VulkanRenderTarget::VulkanRenderTarget(const RenderTargetOptions& options)
-    : options(options) {}
+VulkanRenderTarget::VulkanRenderTarget(const RenderTargetOptions& options) :
+  options(options) {}
 
-Result<std::unique_ptr<VulkanRenderTarget>> VulkanRenderTarget::create(const VulkanContext& vk_context,
-                                                                       const VulkanMemoryAllocator& memory_allocator,
-                                                                       const RenderTargetOptions& options) {
+Result<std::unique_ptr<VulkanRenderTarget>> VulkanRenderTarget::create(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator, const RenderTargetOptions& options) {
   if (options.width == 0 || options.height == 0) {
     return mole::fail("Render target size must be non-zero");
   }
 
   std::unique_ptr<VulkanRenderTarget> render_target(new VulkanRenderTarget(options));
-  MOLE_TRY(render_target->init(vk_context, memory_allocator));
-  return std::move(render_target);
-}
 
-Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const VulkanMemoryAllocator& memory_allocator) {
-  const vk::Format format = get_format();
+  const vk::Format format = render_target->get_format();
   if (format == vk::Format::eUndefined) {
     return mole::fail("Unsupported render target format");
   }
@@ -62,8 +56,7 @@ Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const Vul
     .arrayLayers = 1,
     .samples = vk::SampleCountFlagBits::e1,
     .tiling = vk::ImageTiling::eOptimal,
-    .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
-             vk::ImageUsageFlagBits::eTransferSrc,
+    .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc,
     .sharingMode = vk::SharingMode::eExclusive,
     .initialLayout = vk::ImageLayout::eUndefined
   };
@@ -75,10 +68,10 @@ Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const Vul
 
   auto vkr_image = memory_allocator.get_allocator().createImage(image_info, alloc_info);
   if (vkr_image.result != vk::Result::eSuccess) return vk_fail(vkr_image.result, "Failed to create render target image");
-  image = std::move(vkr_image.value);
+  render_target->image = std::move(vkr_image.value);
 
   vk::ImageViewCreateInfo view_info{
-    .image = *image,
+    .image = *render_target->image,
     .viewType = vk::ImageViewType::e2D,
     .format = format,
     .subresourceRange = {
@@ -90,9 +83,9 @@ Result<void> VulkanRenderTarget::init(const VulkanContext& vk_context, const Vul
 
   auto vkr_view = vk_context.get_logical_device().createImageView(view_info);
   if (vkr_view.result != vk::Result::eSuccess) return vk_fail(vkr_view.result, "Failed to create render target image view");
-  image_view = std::move(vkr_view.value);
+  render_target->image_view = std::move(vkr_view.value);
 
-  return mole::ok();
+  return std::move(render_target);
 }
 
 vk::Image VulkanRenderTarget::get_image() const {

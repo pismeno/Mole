@@ -8,6 +8,7 @@
 
 #include "editor/editor_context.hpp"
 #include "editor/iim_gui_bridge.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "editor/scene_context.hpp"
 #include "node_system/managers/camera_manager.hpp"
 #include "node_system/managers/transform_manager.hpp"
@@ -21,10 +22,10 @@
 namespace mole {
 
 GameViewportPanel::GameViewportPanel(const EditorContext& context, const SceneContext& scene_context) :
+  scene(scene_context.scene),
   renderer(context.rendering_context->renderer),
   render_gatherer(context.node_system_context->render_gatherer),
-  im_gui_bridge(context.im_gui_bridge),
-  scene(scene_context.scene) {}
+  im_gui_bridge(context.im_gui_bridge) {}
 
 Result<std::unique_ptr<GameViewportPanel>> GameViewportPanel::create(const EditorContext& context, const SceneContext& scene_context) {
   std::unique_ptr<GameViewportPanel> panel(new GameViewportPanel(context, scene_context));
@@ -43,12 +44,13 @@ GameViewportPanel::~GameViewportPanel() {
 Result<void> GameViewportPanel::render(uint32_t dockspace_id) {
   ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  const bool visible = ImGui::Begin("Game Viewport");
+  ImGuiPanelScope panel{"Game Viewport"};
   ImGui::PopStyleVar();
-  Result<void> r_viewport = visible ? render_game_viewport() : mole::ok();
-  ImGui::End(); // always matched, even on failure
-  MOLE_TRY(std::move(r_viewport));
+  if (panel) {
+    MOLE_TRY(render_game_viewport());
+  }
   return mole::ok();
+
 }
 
 Result<void> GameViewportPanel::render_game_viewport() {
@@ -94,14 +96,14 @@ ViewData GameViewportPanel::calculate_view_data(float width, float height) {
     float world_height = height / PPU;
     view_data.projection = glm::ortho(0.0f, world_width, world_height, 0.0f, -1.0f, 1.0f);
     view_data.view = glm::mat4(1.0f);
-    view_data.viewProjection = view_data.projection * view_data.view;
+    view_data.view_projection = view_data.projection * view_data.view;
 
     return view_data;
   }
   auto r_cam = camera_manager->get_camera(active_cam);
-  
+
   if (!r_cam) return view_data;
-  
+
   Camera cam = r_cam.value();
 
   // Dynamically adjust aspect ratio based on window size
@@ -133,7 +135,7 @@ ViewData GameViewportPanel::calculate_view_data(float width, float height) {
   }
 
   view_data.view = view;
-  view_data.viewProjection = view_data.projection * view_data.view;
+  view_data.view_projection = view_data.projection * view_data.view;
 
   return view_data;
 }

@@ -42,7 +42,7 @@ public:
 
   [[nodiscard]] UUID get_uuid() const noexcept;
   operator UUID() const noexcept { return get_uuid(); }
-  
+
   [[nodiscard]] uint32_t get_version() const noexcept;
 
 private:

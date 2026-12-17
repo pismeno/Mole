@@ -40,8 +40,7 @@ template <>
 Result<ImageAsset> AssetPool<ImageAsset>::parse_asset(std::string_view filepath, std::vector<uint8_t> raw_bytes) {
   int w, h, c;
 
-  stbi_uc* raw_pixels =
-      stbi_load_from_memory(raw_bytes.data(), static_cast<int>(raw_bytes.size()), &w, &h, &c, STBI_rgb_alpha);
+  stbi_uc* raw_pixels = stbi_load_from_memory(raw_bytes.data(), static_cast<int>(raw_bytes.size()), &w, &h, &c, STBI_rgb_alpha);
 
   if (!raw_pixels) {
     return mole::fail(std::format("failed to decode image data: {}", filepath));

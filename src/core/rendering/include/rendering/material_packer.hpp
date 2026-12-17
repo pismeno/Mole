@@ -10,12 +10,12 @@ class BindlessTextureRegistry;
 struct RenderingContext;
 
 class MaterialPacker {
- public:
-  explicit MaterialPacker(RenderingContext& rendering_context);
+public:
+  explicit MaterialPacker(const RenderingContext& rendering_context);
   ~MaterialPacker() = default;
 
   PackedMaterial pack(const Material& material, const MaterialShaderLayout& layout) const;
- private:
+private:
   BindlessTextureRegistry* bindless_texture_registry;
 };
 

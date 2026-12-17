@@ -87,7 +87,7 @@ private:
   std::unique_ptr<ManagerReflectorBinderFactory<EngineManagers>> manager_reflector_binder_factory;
   std::unique_ptr<IImGuiBridge> im_gui_bridge;
   std::unique_ptr<ActionRegistry> action_registry;
-  
+
   std::unique_ptr<IEditorState> state;
 
   PresenterID main_presenter = PresenterID::INVALID; // plain handle, owned by the renderer

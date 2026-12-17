@@ -14,8 +14,9 @@
 
 namespace mole {
 
-DrawableManager::DrawableManager(const NodeSystemContext& context)
-    : material_pool(context.resources_context->material_pool), asset_manager(context.resources_context->asset_manager) {
+DrawableManager::DrawableManager(const NodeSystemContext& context) :
+  material_pool(context.resources_context->material_pool),
+  asset_manager(context.resources_context->asset_manager) {
   drawables.resize(MAX_ACTIVE_NODES, Drawable{});
 }
 
@@ -71,5 +72,11 @@ Result<void> DrawableManager::set_node_z_index(NodeID node_id, uint32_t z_index)
   drawables[node_id.index()].z_index = z_index;
   return mole::ok();
 }
+
+bool DrawableManager::has_drawable(NodeID node_id) const noexcept { return drawables[node_id.index()].is_visible; }
+
+Drawable DrawableManager::get_drawable(NodeID node_id) const noexcept { return drawables[node_id.index()]; }
+
+const std::vector<Drawable>& DrawableManager::get_all_drawables() const noexcept { return drawables; }
 
 } // mole

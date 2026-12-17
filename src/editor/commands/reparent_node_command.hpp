@@ -23,10 +23,11 @@ public:
 private:
   Result<void> apply(UUID parent_uuid);
 
-  Scene* scene;
   UUID node_uuid;
   UUID old_parent_uuid;
   UUID new_parent_uuid;
+
+  Scene* scene;
 };
 
 } // mole

@@ -26,16 +26,13 @@ ActionRegistry::ActionRegistry(const EditorContext& context) :
 
 Result<std::unique_ptr<ActionRegistry>> ActionRegistry::create(const EditorContext& context) {
   std::unique_ptr<ActionRegistry> registry(new ActionRegistry(context));
-  MOLE_TRY(registry->init());
-  return std::move(registry);
-}
 
-Result<void> ActionRegistry::init() {
-  MOLE_TRY(register_actions(get_edit_actions()), "Failed to register edit actions");
-  MOLE_TRY(register_actions(get_node_actions()), "Failed to register node actions");
-  MOLE_TRY(register_actions(get_scene_actions()), "Failed to register scene actions");
-  MOLE_TRY(register_actions(get_asset_actions()), "Failed to register asset actions");
-  return mole::ok();
+  MOLE_TRY(registry->register_actions(get_edit_actions()), "Failed to register edit actions");
+  MOLE_TRY(registry->register_actions(get_node_actions()), "Failed to register node actions");
+  MOLE_TRY(registry->register_actions(get_scene_actions()), "Failed to register scene actions");
+  MOLE_TRY(registry->register_actions(get_asset_actions()), "Failed to register asset actions");
+
+  return std::move(registry);
 }
 
 Result<void> ActionRegistry::register_actions(std::span<const Action> table) {

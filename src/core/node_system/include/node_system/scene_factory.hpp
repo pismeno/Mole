@@ -229,7 +229,7 @@ public:
   void register_managers() {
     register_managers(TList{});
   }
-  
+
   /**
    * @brief Registers a manager for this SceneFactory instance.
    * @note Asserts that the manager's TYPE_ID must be unique.
@@ -238,8 +238,8 @@ public:
   requires std::derived_from<T, INodeManager>
   void register_manager() {
     if constexpr (std::constructible_from<T, const NodeSystemContext&>) {
-      register_manager_factory(T::TYPE_ID,
-                               [this]() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(*context); });
+      register_manager_factory(T::TYPE_ID, [this]() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(*context); });
+
     } else if constexpr (std::default_initializable<T>) {
       register_manager_factory(T::TYPE_ID, []() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(); });
     }

@@ -255,4 +255,8 @@ void Scene::set_source_asset(AssetHandle<SceneAsset> asset) { source_scene_asset
 
 AssetHandle<SceneAsset> Scene::get_source_asset() const { return source_scene_asset; }
 
+std::string_view Scene::get_scene_type() const noexcept { return scene_type_name; }
+
+uint32_t Scene::get_highest_allocated_node_index() const noexcept { return nodes.slot_count(); }
+
 } // mole

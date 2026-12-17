@@ -18,19 +18,13 @@
 
 namespace mole {
 
-Result<std::unique_ptr<VulkanPipeline>> VulkanPipeline::create(const VulkanPipelineOptions& options) {
-  std::unique_ptr<VulkanPipeline> pipeline(new VulkanPipeline());
-
-  MOLE_TRY(pipeline->create_graphics_pipeline(options));
-
-  return std::move(pipeline);
-}
+namespace {
 
 template <std::derived_from<ShaderAsset> TShader>
-Result<std::unique_ptr<vk::raii::ShaderModule>> load_shader_module(const AssetHandle<TShader>& shader_handle, VulkanContext& vk_context) {
+Result<std::unique_ptr<vk::raii::ShaderModule>> load_shader_module(const AssetHandle<TShader>& shader_handle, const VulkanContext& vk_context) {
   vk::ShaderModuleCreateInfo create_info{
-      .codeSize = shader_handle->data.size(),      // Size in bytes
-      .pCode    = shader_handle->as_32bit_words()  // Pointer to aligned uint32_t data
+    .codeSize = shader_handle->data.size(),
+    .pCode = shader_handle->as_32bit_words()
   };
 
   auto vkr_create_shader_module = vk_context.get_logical_device().createShaderModule(create_info);
@@ -41,140 +35,146 @@ Result<std::unique_ptr<vk::raii::ShaderModule>> load_shader_module(const AssetHa
   return std::make_unique<vk::raii::ShaderModule>(std::move(vkr_create_shader_module.value));
 }
 
-Result<void> VulkanPipeline::create_graphics_pipeline(const VulkanPipelineOptions& options) {
-  // loading the shaders from files
+} // namespace
+
+Result<std::unique_ptr<VulkanPipeline>> VulkanPipeline::create(const VulkanPipelineOptions& options) {
+  std::unique_ptr<VulkanPipeline> pipeline(new VulkanPipeline());
+
   MOLE_TRY_ASSIGN(std::unique_ptr<vk::raii::ShaderModule> vert_shader_module, load_shader_module(options.vert_shader, options.vk_context));
   MOLE_TRY_ASSIGN(std::unique_ptr<vk::raii::ShaderModule> frag_shader_module, load_shader_module(options.frag_shader, options.vk_context));
 
-  // vertex shader stage create info
   vk::PipelineShaderStageCreateInfo vert_shader_stage_info{
-      .stage = vk::ShaderStageFlagBits::eVertex,
-      .module = **vert_shader_module,
-      .pName = "main"
+    .stage = vk::ShaderStageFlagBits::eVertex,
+    .module = **vert_shader_module,
+    .pName = "main"
   };
 
-  // fragment shader stage create info
   vk::PipelineShaderStageCreateInfo frag_shader_stage_info{
-      .stage = vk::ShaderStageFlagBits::eFragment,
-      .module = **frag_shader_module,
-      .pName = "main"
+    .stage = vk::ShaderStageFlagBits::eFragment,
+    .module = **frag_shader_module,
+    .pName = "main"
   };
 
-  vk::PipelineShaderStageCreateInfo shader_stages[] = {vert_shader_stage_info, frag_shader_stage_info};
+  std::array<vk::PipelineShaderStageCreateInfo, 2> shader_stages = {
+    vert_shader_stage_info,
+    frag_shader_stage_info
+  };
 
   std::vector<vk::DynamicState> dynamic_states = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
 
-  // pipeline layout create info
   vk::PipelineDynamicStateCreateInfo dynamic_state{
-      .dynamicStateCount = static_cast<uint32_t>(dynamic_states.size()),
-      .pDynamicStates = dynamic_states.data()
+    .dynamicStateCount = static_cast<uint32_t>(dynamic_states.size()),
+    .pDynamicStates = dynamic_states.data()
   };
 
-  // vertex input create info
+  // Quads are generated in the vertex shader, so there is no vertex input
   vk::PipelineVertexInputStateCreateInfo vertex_input_info{
-      .vertexBindingDescriptionCount   = 0,
-      .pVertexBindingDescriptions      = nullptr,
-      .vertexAttributeDescriptionCount = 0,
-      .pVertexAttributeDescriptions    = nullptr
+    .vertexBindingDescriptionCount = 0,
+    .pVertexBindingDescriptions = nullptr,
+    .vertexAttributeDescriptionCount = 0,
+    .pVertexAttributeDescriptions = nullptr
   };
 
-  // input assembly create info
-  vk::PipelineInputAssemblyStateCreateInfo input_assembly{.topology = vk::PrimitiveTopology::eTriangleList};
+  vk::PipelineInputAssemblyStateCreateInfo input_assembly{
+    .topology = vk::PrimitiveTopology::eTriangleList
+  };
 
-  // viewport and scissor are dynamic state, set per pass from the target extent
+  // Viewport and scissor are dynamic state, set per pass from the target extent
   vk::PipelineViewportStateCreateInfo viewport_state{
-      .viewportCount = 1,
-      .pViewports = nullptr,
-      .scissorCount = 1,
-      .pScissors = nullptr
+    .viewportCount = 1,
+    .pViewports = nullptr,
+    .scissorCount = 1,
+    .pScissors = nullptr
   };
 
-  // rasterizer create info
   vk::PipelineRasterizationStateCreateInfo rasterizer{
-      .depthClampEnable        = vk::False,
-      .rasterizerDiscardEnable = vk::False,
-      .polygonMode             = vk::PolygonMode::eFill,
-      .cullMode                = vk::CullModeFlagBits::eNone,
-      .frontFace               = vk::FrontFace::eClockwise,
-      .depthBiasEnable         = vk::False,
-      .lineWidth               = 1.0f
+    .depthClampEnable = vk::False,
+    .rasterizerDiscardEnable = vk::False,
+    .polygonMode = vk::PolygonMode::eFill,
+    .cullMode = vk::CullModeFlagBits::eNone,
+    .frontFace = vk::FrontFace::eClockwise,
+    .depthBiasEnable = vk::False,
+    .lineWidth = 1.0f
   };
 
-  // multisampling create info
   vk::PipelineMultisampleStateCreateInfo multisampling{
-      .rasterizationSamples = vk::SampleCountFlagBits::e1,
-      .sampleShadingEnable = vk::False
+    .rasterizationSamples = vk::SampleCountFlagBits::e1,
+    .sampleShadingEnable = vk::False
   };
 
-  // disabling color blending for our only framebuffer
+  // Standard alpha blending
   vk::PipelineColorBlendAttachmentState color_blend_attachment{
-      .blendEnable    = vk::True,
-      .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
-      .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
-      .colorBlendOp        = vk::BlendOp::eAdd,
-      .srcAlphaBlendFactor = vk::BlendFactor::eOne,
-      .dstAlphaBlendFactor = vk::BlendFactor::eZero,
-      .alphaBlendOp        = vk::BlendOp::eAdd,
-      .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA
+    .blendEnable = vk::True,
+    .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
+    .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
+    .colorBlendOp = vk::BlendOp::eAdd,
+    .srcAlphaBlendFactor = vk::BlendFactor::eOne,
+    .dstAlphaBlendFactor = vk::BlendFactor::eZero,
+    .alphaBlendOp = vk::BlendOp::eAdd,
+    .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA
   };
 
   vk::PipelineColorBlendStateCreateInfo color_blending{
-      .logicOpEnable = vk::False,
-      .logicOp = vk::LogicOp::eCopy,
-      .attachmentCount = 1,
-      .pAttachments = &color_blend_attachment
+    .logicOpEnable = vk::False,
+    .logicOp = vk::LogicOp::eCopy,
+    .attachmentCount = 1,
+    .pAttachments = &color_blend_attachment
   };
 
   std::array<vk::DescriptorSetLayout, 2> set_layouts = {
-      options.descriptor_set_layout,                                        // Set 0: UBO
-      options.material_handler.get_descriptor_set_layout()                  // Set 1: Bindless Textures
+    options.descriptor_set_layout,                       // Set 0: UBO
+    options.material_handler.get_descriptor_set_layout() // Set 1: Bindless Textures
   };
 
-  // pipeline layout create info
   vk::PipelineLayoutCreateInfo pipeline_layout_info{
-      .setLayoutCount = static_cast<uint32_t>(set_layouts.size()),
-      .pSetLayouts    = set_layouts.data(),
+    .setLayoutCount = static_cast<uint32_t>(set_layouts.size()),
+    .pSetLayouts = set_layouts.data()
   };
 
   const vk::raii::Device& logical_device = options.vk_context.get_logical_device();
 
-  // creating the pipeline layout
   auto vkr_create_pipeline_layout = logical_device.createPipelineLayout(pipeline_layout_info);
   if (vkr_create_pipeline_layout.result != vk::Result::eSuccess) {
     return vk_fail(vkr_create_pipeline_layout.result, "Failed to create pipeline layout");
   }
+  pipeline->pipeline_layout = std::move(vkr_create_pipeline_layout.value);
 
-  pipeline_layout = std::move(vkr_create_pipeline_layout.value);
-
-  vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipeline_create_info_chain = {
-      {
-          .stageCount          = 2,
-          .pStages             = shader_stages,
-          .pVertexInputState   = &vertex_input_info,
-          .pInputAssemblyState = &input_assembly,
-          .pViewportState      = &viewport_state,
-          .pRasterizationState = &rasterizer,
-          .pMultisampleState   = &multisampling,
-          .pColorBlendState    = &color_blending,
-          .pDynamicState       = &dynamic_state,
-          .layout              = pipeline_layout,
-          .renderPass          = nullptr
-      },
-      {
-          .colorAttachmentCount    = 1,
-          .pColorAttachmentFormats = &options.color_format
-      }
+  vk::GraphicsPipelineCreateInfo graphics_pipeline_info{
+    .stageCount = static_cast<uint32_t>(shader_stages.size()),
+    .pStages = shader_stages.data(),
+    .pVertexInputState = &vertex_input_info,
+    .pInputAssemblyState = &input_assembly,
+    .pViewportState = &viewport_state,
+    .pRasterizationState = &rasterizer,
+    .pMultisampleState = &multisampling,
+    .pColorBlendState = &color_blending,
+    .pDynamicState = &dynamic_state,
+    .layout = pipeline->pipeline_layout,
+    .renderPass = nullptr
   };
 
+  vk::PipelineRenderingCreateInfo rendering_info{
+    .colorAttachmentCount = 1,
+    .pColorAttachmentFormats = &options.color_format
+  };
+
+  vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipeline_create_info_chain = {
+    graphics_pipeline_info,
+    rendering_info
+  };
 
   auto vkr_create_graphics_pipeline = logical_device.createGraphicsPipeline(nullptr, pipeline_create_info_chain.get<vk::GraphicsPipelineCreateInfo>());
   if (vkr_create_graphics_pipeline.result != vk::Result::eSuccess) {
     return vk_fail(vkr_create_graphics_pipeline.result, "Failed to create graphics pipeline");
   }
-  graphics_pipeline = std::move(vkr_create_graphics_pipeline.value);
+  pipeline->graphics_pipeline = std::move(vkr_create_graphics_pipeline.value);
 
-  return mole::ok();
+  return std::move(pipeline);
 }
+
+const vk::raii::PipelineLayout& VulkanPipeline::get_layout() const { return pipeline_layout; }
+
+const vk::raii::Pipeline& VulkanPipeline::get_pipeline() const { return graphics_pipeline; }
 
 void VulkanPipeline::bind(const vk::raii::CommandBuffer& command_buffer) const {
   command_buffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *graphics_pipeline);

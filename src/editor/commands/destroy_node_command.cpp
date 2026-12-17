@@ -17,11 +17,11 @@
 
 namespace mole {
 
-DestroyNodeCommand::DestroyNodeCommand(Scene* scene, const ReadBinder* read_binder, const WriteBinder* write_binder, UUID node_uuid) :
+DestroyNodeCommand::DestroyNodeCommand(Scene* scene, ReadBinder* read_binder, WriteBinder* write_binder, UUID node_uuid) :
+  node_uuid(node_uuid),
   scene(scene),
   read_binder(read_binder),
-  write_binder(write_binder),
-  node_uuid(node_uuid) {}
+  write_binder(write_binder) {}
 
 Result<void> DestroyNodeCommand::execute() {
   NodeID node_id = scene->get_node_by_uuid(node_uuid);

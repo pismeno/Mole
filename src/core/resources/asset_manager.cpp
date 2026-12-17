@@ -15,17 +15,11 @@
 
 namespace mole {
 
-Result<std::unique_ptr<AssetManager>> AssetManager::create(ResourcesContext& context) {
-  auto manager = std::unique_ptr<AssetManager>(new AssetManager());
+AssetManager::AssetManager(const ResourcesContext& context) :
+  file_system(context.os_context->file_system) {}
 
-  MOLE_TRY(manager->init(context));
-
-  return std::move(manager);
-}
-
-Result<void> AssetManager::init(ResourcesContext& context) {
-  file_system = context.os_context->file_system;
-  return mole::ok();
+Result<std::unique_ptr<AssetManager>> AssetManager::create(const ResourcesContext& context) {
+  return std::unique_ptr<AssetManager>(new AssetManager(context));
 }
 
 void AssetManager::unload(UUID uuid) {
@@ -47,7 +41,8 @@ void AssetManager::unload(UUID uuid, EAssetType type) {
 Result<void> AssetManager::reload(UUID uuid) {
   for (auto& [type, pool] : asset_pools) {
     if (pool->contains(uuid)) {
-      return pool->reload(uuid);
+      MOLE_TRY(pool->reload(uuid), "asset {}", uuid.to_string());
+      return mole::ok();
     }
   }
   return mole::fail(std::format("asset {} is not loaded in any active pool", uuid.to_string()));
@@ -58,7 +53,8 @@ Result<void> AssetManager::reload(UUID uuid, EAssetType type) {
   if (it == asset_pools.end()) {
     return mole::fail(std::format("asset {}: no pool found for asset type {}", uuid.to_string(), static_cast<int>(type)));
   }
-  return it->second->reload(uuid);
+  MOLE_TRY(it->second->reload(uuid), "asset {}", uuid.to_string());
+  return mole::ok();
 }
 
 uint32_t AssetManager::get_version(UUID uuid) {
@@ -99,4 +95,4 @@ Result<AssetHeader> AssetManager::read_asset_header(const std::string_view virtu
   return header;
 }
 
-} // namespace mole
+} // mole

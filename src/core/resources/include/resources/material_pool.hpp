@@ -98,42 +98,40 @@ public:
         std::string name_copy = name;
         serialize(re, "name", name_copy);
 
-        std::visit(
-            [&](const auto& val) {
-              using T = std::decay_t<decltype(val)>;
-              if constexpr (std::is_same_v<T, float>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Float;
-                serialize(re, "type", type);
-                float f = val;
-                serialize(re, "value", f);
-              } else if constexpr (std::is_same_v<T, int>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Int;
-                serialize(re, "type", type);
-                int32_t i = static_cast<int32_t>(val);
-                serialize(re, "value", i);
-              } else if constexpr (std::is_same_v<T, glm::vec2>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Vec2;
-                serialize(re, "type", type);
-                glm::vec2 v = val;
-                serialize(re, "value", v);
-              } else if constexpr (std::is_same_v<T, glm::vec3>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Vec3;
-                serialize(re, "type", type);
-                glm::vec3 v = val;
-                serialize(re, "value", v);
-              } else if constexpr (std::is_same_v<T, glm::vec4>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Vec4;
-                serialize(re, "type", type);
-                glm::vec4 v = val;
-                serialize(re, "value", v);
-              } else if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
-                EMaterialPropertyType type = EMaterialPropertyType::Texture;
-                serialize(re, "type", type);
-                UUID tex_uuid = val ? val.get_uuid() : UUID{};
-                serialize(re, "value", tex_uuid);
-              }
-            },
-            prop);
+        std::visit([&](const auto& val) {
+          using T = std::decay_t<decltype(val)>;
+          if constexpr (std::is_same_v<T, float>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Float;
+            serialize(re, "type", type);
+            float f = val;
+            serialize(re, "value", f);
+          } else if constexpr (std::is_same_v<T, int>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Int;
+            serialize(re, "type", type);
+            int32_t i = static_cast<int32_t>(val);
+            serialize(re, "value", i);
+          } else if constexpr (std::is_same_v<T, glm::vec2>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Vec2;
+            serialize(re, "type", type);
+            glm::vec2 v = val;
+            serialize(re, "value", v);
+          } else if constexpr (std::is_same_v<T, glm::vec3>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Vec3;
+            serialize(re, "type", type);
+            glm::vec3 v = val;
+            serialize(re, "value", v);
+          } else if constexpr (std::is_same_v<T, glm::vec4>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Vec4;
+            serialize(re, "type", type);
+            glm::vec4 v = val;
+            serialize(re, "value", v);
+          } else if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
+            EMaterialPropertyType type = EMaterialPropertyType::Texture;
+            serialize(re, "type", type);
+            UUID tex_uuid = val ? val.get_uuid() : UUID{};
+            serialize(re, "value", tex_uuid);
+          }
+        }, prop);
 
         re.end_object();
       }
@@ -145,9 +143,6 @@ public:
   template <CReflector TReflector>
     requires(!TReflector::is_writing())
   Result<MaterialID> load_material(TReflector& re, UUID material_uuid = {}) {
-    if (!asset_manager) {
-      return mole::fail("AssetManager is null; cannot load material dependencies");
-    }
 
     UUID vert_uuid{};
     UUID frag_uuid{};

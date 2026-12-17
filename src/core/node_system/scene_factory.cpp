@@ -24,13 +24,13 @@
 
 namespace mole {
 
-SceneFactory::SceneFactory(const NodeSystemContext& context)
-    : context(&context),
-      asset_manager(context.resources_context->asset_manager),
-      material_pool(context.resources_context->material_pool),
-      file_system(context.resources_context->os_context->file_system),
-      logger(context.resources_context->os_context->logger),
-      manager_reflector_binder_factory(context.manager_reflector_binder_factory) {}
+SceneFactory::SceneFactory(const NodeSystemContext& context) :
+  context(&context),
+  asset_manager(context.resources_context->asset_manager),
+  material_pool(context.resources_context->material_pool),
+  file_system(context.resources_context->os_context->file_system),
+  logger(context.resources_context->os_context->logger),
+  manager_reflector_binder_factory(context.manager_reflector_binder_factory) {}
 
 SceneFactory::~SceneFactory() = default;
 
@@ -129,8 +129,7 @@ Result<void> SceneFactory::load_scene_definitions_from(const std::string_view de
         }
 
         if (manager_registry.find(manager_name.get<std::string>()) == manager_registry.end()) {
-          return mole::fail("Node definition 'managers' array contains unknown manager '" +
-                            manager_name.get<std::string>() + "' in source.");
+          return mole::fail("Node definition 'managers' array contains unknown manager '" + manager_name.get<std::string>() + "' in source.");
         }
       }
 
@@ -180,8 +179,7 @@ Result<void> SceneFactory::load_node_definitions_from(const std::string_view def
         }
 
         if (manager_registry.find(manager_name.get<std::string>()) == manager_registry.end()) {
-          return mole::fail("Node definition 'managers' array contains unknown manager '" +
-                            manager_name.get<std::string>() + "' in source.");
+          return mole::fail("Node definition 'managers' array contains unknown manager '" + manager_name.get<std::string>() + "' in source.");
         }
       }
 

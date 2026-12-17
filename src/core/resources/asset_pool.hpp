@@ -34,8 +34,9 @@ public:
 template <typename T>
 class AssetPool : public IAssetPool {
 public:
-  AssetPool(IFileSystem* file_system, AssetManager* asset_manager)
-      : file_system(file_system), asset_manager(asset_manager) {}
+  AssetPool(IFileSystem* file_system, AssetManager* asset_manager) :
+    file_system(file_system),
+    asset_manager(asset_manager) {}
 
   Result<AssetHandle<T>> load(UUID uuid) {
     // Check if the asset is already loaded

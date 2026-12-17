@@ -8,10 +8,10 @@
 namespace mole {
 
 ReparentNodeCommand::ReparentNodeCommand(Scene* scene, UUID node_uuid, UUID old_parent_uuid, UUID new_parent_uuid) :
-  scene(scene),
   node_uuid(node_uuid),
   old_parent_uuid(old_parent_uuid),
-  new_parent_uuid(new_parent_uuid) {}
+  new_parent_uuid(new_parent_uuid),
+  scene(scene) {}
 
 Result<void> ReparentNodeCommand::execute() {
   MOLE_TRY(apply(new_parent_uuid));

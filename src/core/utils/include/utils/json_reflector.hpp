@@ -11,11 +11,11 @@
 namespace mole {
 
 class JsonWriteReflector {
- public:
+public:
   explicit JsonWriteReflector(nlohmann::json& root) noexcept;
 
   static constexpr bool is_writing() noexcept { return true; }
-  
+
   void field(const char* name, int32_t& value);
   void field(const char* name, uint32_t& value);
   void field(const char* name, uint64_t& value);
@@ -28,7 +28,7 @@ class JsonWriteReflector {
   void begin_array(const char* name, uint32_t& count);
   void end_array();
 
- private:
+private:
   template<typename T>
   void write_primitive(const char* name, const T& value);
 
@@ -38,11 +38,11 @@ class JsonWriteReflector {
 };
 
 class JsonReadReflector {
- public:
+public:
   explicit JsonReadReflector(const nlohmann::json& root) noexcept;
 
   static constexpr bool is_writing() noexcept { return false; }
-  
+
   void field(const char* name, int32_t& value);
   void field(const char* name, uint32_t& value);
   void field(const char* name, uint64_t& value);
@@ -55,7 +55,7 @@ class JsonReadReflector {
   void begin_array(const char* name, uint32_t& count);
   void end_array();
 
- private:
+private:
   template<typename T>
   void read_primitive(const char* name, T& value);
 

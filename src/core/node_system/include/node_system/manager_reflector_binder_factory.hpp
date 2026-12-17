@@ -16,7 +16,7 @@ class ManagerReflectorBinderFactory;
 
 template <std::derived_from<INodeManager>... TManagers>
 class ManagerReflectorBinderFactory<ManagerList<TManagers...>> {
- public:
+public:
   explicit ManagerReflectorBinderFactory() = default;
   explicit ManagerReflectorBinderFactory(ManagerList<TManagers...>) {}
 

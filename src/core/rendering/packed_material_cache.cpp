@@ -16,10 +16,10 @@
 
 namespace mole {
 
-PackedMaterialCache::PackedMaterialCache(RenderingContext& context)
-    : material_shader_layout_registry(context.material_shader_layout_registry),
-      material_packer(context.material_packer),
-      material_pool(context.resources_context->material_pool) {}
+PackedMaterialCache::PackedMaterialCache(const RenderingContext& context) :
+  material_shader_layout_registry(context.material_shader_layout_registry),
+  material_packer(context.material_packer),
+  material_pool(context.resources_context->material_pool) {}
 
 Result<PackedMaterial> PackedMaterialCache::get(MaterialID material_id) {
   if (!material_pool->is_valid(material_id)) {
@@ -42,8 +42,7 @@ Result<PackedMaterial> PackedMaterialCache::get(MaterialID material_id) {
 
   CacheEntry& entry = cache[index];
 
-  if (!entry.is_valid || entry.generation != pool_generation || entry.version < pool_version ||
-      entry.vert_shader_version < vert_version || entry.frag_shader_version < frag_version) {
+  if (!entry.is_valid || entry.generation != pool_generation || entry.version < pool_version || entry.vert_shader_version < vert_version || entry.frag_shader_version < frag_version) {
     MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_registry->get(frag), "material {}", material_id.id);
 
     MOLE_TRY(material_pool->with_material(material_id, [&](const Material& material) { entry.packed_data = material_packer->pack(material, layout); }));

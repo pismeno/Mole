@@ -34,7 +34,6 @@ concept CReflector = requires(T re, const char* name, int32_t& i32, uint32_t& u3
 template <CReflector TReflector, typename T>
 inline void serialize(TReflector& re, const char* name, T& value);
 
-
 inline void serialize_field(CReflector auto& re, const char* name, glm::vec2& v) {
     re.begin_object(name);
     re.field("x", v.x);
@@ -76,7 +75,7 @@ requires std::is_enum_v<T>
 inline void serialize_field(CReflector auto& re, const char* name, T& value) {
     using Underlying = std::underlying_type_t<T>;
     using R = std::remove_cvref_t<decltype(re)>;
-    
+
     Underlying raw = static_cast<Underlying>(value);
     re.field(name, raw);
 
@@ -102,10 +101,8 @@ inline void serialize_field(CReflector auto& re, const char* name, std::vector<T
     re.end_array();
 }
 
-
 template<typename T, typename TReflector>
-concept CSerializable = CReflector<TReflector> && 
-requires(T serializable, TReflector& reflector) {
+concept CSerializable = CReflector<TReflector> && requires(T serializable, TReflector& reflector) {
   { serializable.reflect(reflector) } -> std::same_as<void>;
 };
 
@@ -114,7 +111,7 @@ template<typename T> inline constexpr bool always_false_v = false;
 
 template <CReflector TReflector, typename T>
 inline void serialize(TReflector& re, const char* name, T& value) {
-    
+
     // Is it a primitive natively supported by the Reflector?
     if constexpr (requires { re.field(name, value); }) {
         re.field(name, value);
@@ -126,7 +123,7 @@ inline void serialize(TReflector& re, const char* name, T& value) {
         value.reflect(re);
         if (name) re.end_object();
     }
-    
+
     // Does it have a free-standing `serialize_field` overload? (GLM, Enums, Vectors)
     else if constexpr (requires { serialize_field(re, name, value); }) {
         serialize_field(re, name, value);

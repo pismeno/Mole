@@ -24,10 +24,11 @@ public:
   Result<void> undo() override;
 
 private:
-  Scene* scene;
   UUID node_uuid;
   UUID parent_uuid;
   std::string node_type;
+
+  Scene* scene;
 };
 
 } // mole

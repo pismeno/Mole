@@ -21,14 +21,13 @@
 
 namespace mole {
 
-VulkanPresenter::VulkanPresenter(const VulkanContext& vk_context, const IWindow* window)
-    : vk_context(&vk_context),
-      window(window) {}
+VulkanPresenter::VulkanPresenter(VulkanContext* vk_context, IWindow* window) :
+  window(window),
+  vk_context(vk_context) {}
 
 VulkanPresenter::~VulkanPresenter() = default;
 
-Result<std::unique_ptr<VulkanPresenter>> VulkanPresenter::create(const VulkanContext& vk_context,
-                                                                 const IWindow* window) {
+Result<std::unique_ptr<VulkanPresenter>> VulkanPresenter::create(VulkanContext* vk_context, IWindow* window) {
   assert(window && "VulkanPresenter requires a window");
   std::unique_ptr<VulkanPresenter> presenter(new VulkanPresenter(vk_context, window));
 
@@ -58,8 +57,8 @@ Result<void> VulkanPresenter::create_surface() {
   return mole::fail("VulkanPresenter surface creation is only implemented for Windows");
 #endif
 
-  auto vkr_support =
-      vk_context->get_physical_device().getSurfaceSupportKHR(vk_context->get_graphics_queue_index(), *surface);
+  auto vkr_support = vk_context->get_physical_device().getSurfaceSupportKHR(vk_context->get_graphics_queue_index(), *surface);
+
   if (vkr_support.result != vk::Result::eSuccess) {
     return vk_fail(vkr_support.result, "Failed to query surface present support");
   }

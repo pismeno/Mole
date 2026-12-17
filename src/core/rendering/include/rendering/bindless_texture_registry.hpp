@@ -11,7 +11,7 @@
 namespace mole {
 
 class BindlessTextureRegistry {
- public:
+public:
   explicit BindlessTextureRegistry() = default;
   ~BindlessTextureRegistry() = default;
 
@@ -22,7 +22,7 @@ class BindlessTextureRegistry {
   uint32_t get_index(const AssetHandle<ImageAsset>& texture);
 
   Result<uint32_t> get_existing_index(uint64_t texture_id) const;
-  inline Result<uint32_t> get_existing_index(const AssetHandle<ImageAsset>& texture) const { return get_existing_index(texture.get_packed_id()); }
+  [[nodiscard]] Result<uint32_t> get_existing_index(const AssetHandle<ImageAsset>& texture) const;
 
   /**
    * @brief Free the bindless index for the given texture.
@@ -38,7 +38,7 @@ class BindlessTextureRegistry {
    * @brief Clear all pending texture uploads. Should be done after resolving all pending texture uploads.
    */
   void clear_pending_texture_uploads();
- private:
+private:
   uint32_t allocate_index(const AssetHandle<ImageAsset>& texture);
 
   std::unordered_map<uint64_t, uint32_t> bindless_indices;

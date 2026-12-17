@@ -53,11 +53,11 @@ public:
   void end_array();
 
   /** @brief Whether any widget changed its value this frame. */
-  [[nodiscard]] bool is_changed() const noexcept { return changed; }
+  [[nodiscard]] bool is_changed() const noexcept;
   /** @brief Whether any widget is being interacted with (e.g. dragged or typed into). */
-  [[nodiscard]] bool is_editing_active() const noexcept { return editing_active; }
+  [[nodiscard]] bool is_editing_active() const noexcept;
   /** @brief Whether an edit was finished this frame (widget deactivated after a change). */
-  [[nodiscard]] bool is_edit_committed() const noexcept { return edit_committed; }
+  [[nodiscard]] bool is_edit_committed() const noexcept;
 
 private:
   struct Scope {
@@ -67,7 +67,7 @@ private:
     uint32_t next_index = 0;
   };
 
-  [[nodiscard]] bool widgets_visible() const noexcept { return hidden_depth == 0; }
+  [[nodiscard]] bool widgets_visible() const noexcept;
   [[nodiscard]] std::string make_label(const char* name);
   void begin_scope(const char* name, bool is_array);
   void end_scope();

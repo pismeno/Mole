@@ -16,7 +16,6 @@ using RenderTargetID = ID<struct RenderTargetIDTag>;
 using PresenterID = ID<struct PresenterIDTag>;
 
 enum class ERendererType {
-  Metal,
   Vulkan,
   DirectX
 };

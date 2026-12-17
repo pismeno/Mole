@@ -11,10 +11,10 @@
 namespace mole {
 
 CreateNodeCommand::CreateNodeCommand(Scene* scene, UUID node_uuid, UUID parent_uuid, std::string node_type) :
-  scene(scene),
   node_uuid(node_uuid),
   parent_uuid(parent_uuid),
-  node_type(std::move(node_type)) {}
+  node_type(std::move(node_type)),
+  scene(scene) {}
 
 Result<void> CreateNodeCommand::execute() {
   NodeID parent_id = NodeID::INVALID;

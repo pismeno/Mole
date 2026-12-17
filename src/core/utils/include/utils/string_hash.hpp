@@ -1,16 +1,15 @@
 #pragma once
 
+#include <cstddef>
 #include <string_view>
-#include <functional>
 
 namespace mole {
 
+/** @brief Transparent string hash, enabling C++20 heterogeneous lookup with std::string_view keys. */
 struct StringHash {
-  using is_transparent = void; // enables C++20 heterogeneous lookup
+  using is_transparent = void;
 
-  [[nodiscard]] size_t operator()(std::string_view txt) const noexcept {
-    return std::hash<std::string_view>{}(txt);
-  }
+  [[nodiscard]] size_t operator()(std::string_view txt) const noexcept;
 };
 
-}
+} // mole

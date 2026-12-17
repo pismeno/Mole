@@ -23,7 +23,7 @@ class EditNodeManagerCommand : public ICommand {
 public:
   using ReadBinder = ManagerReflectorBinder<JsonReadReflector>;
 
-  explicit EditNodeManagerCommand(Scene* scene, const ReadBinder* read_binder, UUID node_uuid, std::string type_id, nlohmann::json before, nlohmann::json after);
+  explicit EditNodeManagerCommand(Scene* scene, ReadBinder* read_binder, UUID node_uuid, std::string type_id, nlohmann::json before, nlohmann::json after);
 
   Result<void> execute() override;
   Result<void> undo() override;
@@ -32,12 +32,13 @@ public:
   static Result<void> apply(Scene& scene, const ReadBinder& read_binder, UUID node_uuid, std::string_view type_id, const nlohmann::json& data);
 
 private:
-  Scene* scene;
-  const ReadBinder* read_binder;
   UUID node_uuid;
   std::string type_id;
   nlohmann::json before;
   nlohmann::json after;
+
+  Scene* scene;
+  ReadBinder* read_binder;
 };
 
 } // mole

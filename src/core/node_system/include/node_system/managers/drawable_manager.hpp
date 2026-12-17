@@ -37,22 +37,20 @@ public:
 
   static constexpr const char* TYPE_ID = "drawable_manager";
 
-  [[nodiscard]] inline bool has_drawable(NodeID node_id) const noexcept {
-    return drawables[node_id.index()].is_visible;
-  }
+  [[nodiscard]] bool has_drawable(NodeID node_id) const noexcept;
 
   /**
    * Gets the draw information of the given node.
    * @param node_id ID of the node to get the draw information for.
    * @return Drawable struct tied to this node
    */
-  [[nodiscard]] inline const Drawable get_drawable(NodeID node_id) const noexcept { return drawables[node_id.index()]; }
+  [[nodiscard]] Drawable get_drawable(NodeID node_id) const noexcept;
 
   /**
    * Gets all the draw information of all nodes in the scene.
    * @return reference to the vector of drawables, it is indexed by NodeID.index().
    */
-  [[nodiscard]] inline const std::vector<Drawable>& get_all_drawables() const noexcept { return drawables; }
+  [[nodiscard]] const std::vector<Drawable>& get_all_drawables() const noexcept;
 
   Result<void> set_node_visible(NodeID node_id, bool visible);
   Result<void> set_node_size(NodeID node_id, glm::vec2 size);
@@ -109,4 +107,4 @@ private:
   AssetManager* asset_manager;
 };
 
-} // namespace mole
+} // mole

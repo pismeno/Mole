@@ -41,9 +41,7 @@ public:
   [[nodiscard]] std::span<const std::unique_ptr<IEditorPanel>> get_panels() const;
 
 private:
-  SceneSession() = default;
-
-  Result<void> init(const EditorContext& context, ProjectAssets* project_assets, std::string scene_asset_path);
+  explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets);
 
   // Declaration order is destruction order in reverse: panels go first, the document (and its scene) last.
   std::unique_ptr<SceneDocument> scene_document;

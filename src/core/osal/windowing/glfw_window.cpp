@@ -7,6 +7,8 @@
 #include "osal/windowing/glfw_window.hpp"
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 #include <cstdint>
 #include <string>
 
@@ -18,42 +20,42 @@
 
 namespace mole {
 
-GlfwWindow::GlfwWindow(const WindowOptions& options)
-    : title(options.title),
-      logical_width(options.logical_width),
-      logical_height(options.logical_height),
-      windowed_width(options.logical_width),
-      windowed_height(options.logical_height),
-      inputs(),
-      glfw_window(nullptr),
-      is_fullscreen_(options.start_fullscreen) {}
+GlfwWindow::GlfwWindow(const WindowOptions& options) :
+  title(options.title),
+  logical_width(options.logical_width),
+  logical_height(options.logical_height),
+  windowed_width(options.logical_width),
+  windowed_height(options.logical_height),
+  in_fullscreen(options.start_fullscreen) {}
 
 GlfwWindow::~GlfwWindow() {
   glfwDestroyWindow(glfw_window);
 }
 
-Result<void> GlfwWindow::init() {
+Result<std::unique_ptr<GlfwWindow>> GlfwWindow::create(const WindowOptions& options) {
+  std::unique_ptr<GlfwWindow> window(new GlfwWindow(options));
+
   glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-
   glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-  glfw_window = glfwCreateWindow(logical_width, logical_height, title.c_str(), nullptr, nullptr);
-
-  if (!glfw_window) {
+  window->glfw_window = glfwCreateWindow(window->logical_width, window->logical_height, window->title.c_str(), nullptr, nullptr);
+  if (!window->glfw_window) {
     return mole::fail("failed to create GLFW window");
   }
+  GLFWwindow* glfw_window = window->glfw_window;
 
-  if (this->is_fullscreen_) {
-    set_fullscreen(true);
+  if (window->in_fullscreen) {
+    window->set_fullscreen(true);
   }
 
-  int fbWidth = 0, fbHeight = 0;
-  glfwGetFramebufferSize(glfw_window, &fbWidth, &fbHeight);
-  framebuffer_width = static_cast<uint32_t>(fbWidth);
-  framebuffer_height = static_cast<uint32_t>(fbHeight);
+  int framebuffer_w = 0;
+  int framebuffer_h = 0;
+  glfwGetFramebufferSize(glfw_window, &framebuffer_w, &framebuffer_h);
+  window->framebuffer_width = static_cast<uint32_t>(framebuffer_w);
+  window->framebuffer_height = static_cast<uint32_t>(framebuffer_h);
 
-  glfwSetWindowUserPointer(glfw_window, this);
+  glfwSetWindowUserPointer(glfw_window, window.get());
 
   glfwSwapInterval(1); // Enable vsync
 
@@ -72,9 +74,9 @@ Result<void> GlfwWindow::init() {
   glfwSetKeyCallback(glfw_window, GlfwInputs::key_callback);
   glfwSetMouseButtonCallback(glfw_window, GlfwInputs::mouse_button_callback);
   glfwSetCursorPosCallback(glfw_window, GlfwInputs::cursor_pos_callback);
-  glfwSetScrollCallback(glfw_window, GlfwInputs::scrollCallback);
+  glfwSetScrollCallback(glfw_window, GlfwInputs::scroll_callback);
 
-  return mole::ok();
+  return std::move(window);
 }
 
 void GlfwWindow::update() {
@@ -109,7 +111,7 @@ bool GlfwWindow::is_focused() const noexcept {
 }
 
 bool GlfwWindow::is_fullscreen() const noexcept {
-  return is_fullscreen_;
+  return in_fullscreen;
 }
 
 bool GlfwWindow::is_minimized() const noexcept {
@@ -128,12 +130,11 @@ void GlfwWindow::set_fullscreen(bool fullscreen) {
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode* vidmode = glfwGetVideoMode(monitor);
 
-    is_fullscreen_ = true;
+    in_fullscreen = true;
     glfwSetWindowMonitor(glfw_window, monitor, 0, 0, vidmode->width, vidmode->height, vidmode->refreshRate);
   } else {
-    is_fullscreen_ = false;
-    glfwSetWindowMonitor(glfw_window, nullptr, windowed_x, windowed_y,
-                         windowed_width, windowed_height, 0);
+    in_fullscreen = false;
+    glfwSetWindowMonitor(glfw_window, nullptr, windowed_x, windowed_y, windowed_width, windowed_height, 0);
   }
 }
 
@@ -161,7 +162,8 @@ void* GlfwWindow::get_native_handle() const {
 #if defined(MOLE_PLATFORM_WINDOWS)
   return (void*) glfwGetWin32Window(glfw_window);
 #elif defined(MOLE_PLATFORM_APPLE)
-  return (void*) glfwGetCocoaWindow(glfwWindow);
+  return (void*) glfwGetCocoaWindow(glfw_window);
+
 #else
   return nullptr;
 #endif

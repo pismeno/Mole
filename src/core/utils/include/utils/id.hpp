@@ -33,11 +33,11 @@ struct ID {
 
 template <typename TTag>
 inline constexpr ID<TTag> ID<TTag>::INVALID{ std::numeric_limits<uint64_t>::max() };
-  
+
 } // mole
 
 namespace std {
-  
+
 template <typename TTag>
 struct hash<mole::ID<TTag>> {
   size_t operator()(const mole::ID<TTag>& h) const noexcept {

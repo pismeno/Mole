@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <iostream>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -32,13 +32,25 @@ Result<std::unique_ptr<VulkanContext>> VulkanContext::create() {
   return std::move(context);
 }
 
+const vk::raii::Instance& VulkanContext::get_instance() const { return vk_instance; }
+
+const vk::raii::PhysicalDevice& VulkanContext::get_physical_device() const { return physical_device; }
+
+const vk::raii::Device& VulkanContext::get_logical_device() const { return logical_device; }
+
+const vk::raii::Queue& VulkanContext::get_graphics_queue() const { return graphics_queue; }
+
+uint32_t VulkanContext::get_graphics_queue_index() const { return queue_index; }
+
+uint32_t VulkanContext::get_texture_capacity() const { return texture_capacity; }
+
 Result<void> VulkanContext::create_instance() {
   vk::ApplicationInfo app_info{
-      .pApplicationName = "Hello Triangle",
-      .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
-      .pEngineName = "MoleEngine",
-      .engineVersion = VK_MAKE_VERSION(1, 0, 0),
-      .apiVersion = VK_API_VERSION_1_3
+    .pApplicationName = "Hello Triangle",
+    .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
+    .pEngineName = "MoleEngine",
+    .engineVersion = VK_MAKE_VERSION(1, 0, 0),
+    .apiVersion = VK_API_VERSION_1_3
   };
 
   std::vector<const char*> extensions = { "VK_KHR_surface" };
@@ -55,11 +67,11 @@ Result<void> VulkanContext::create_instance() {
 #endif
 
   vk::InstanceCreateInfo create_info{
-      .pApplicationInfo = &app_info,
-      .enabledLayerCount = static_cast<uint32_t>(layers.size()),
-      .ppEnabledLayerNames = layers.data(),
-      .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
-      .ppEnabledExtensionNames = extensions.data()
+    .pApplicationInfo = &app_info,
+    .enabledLayerCount = static_cast<uint32_t>(layers.size()),
+    .ppEnabledLayerNames = layers.data(),
+    .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+    .ppEnabledExtensionNames = extensions.data()
   };
 
   auto vkr_create = vk::createInstance(create_info);
@@ -81,29 +93,25 @@ bool VulkanContext::supports_presentation(const vk::PhysicalDevice& physical_dev
 }
 
 inline uint32_t calculate_texture_capacity(const vk::PhysicalDeviceLimits& limits) {
-  return std::min({
-                      limits.maxPerStageDescriptorSampledImages,
-                      limits.maxDescriptorSetSampledImages,
-                      limits.maxPerStageResources
-                  });
+  return std::min({limits.maxPerStageDescriptorSampledImages, limits.maxDescriptorSetSampledImages, limits.maxPerStageResources});
 }
 
 Result<void> VulkanContext::pick_physical_device() {
-  auto phys_devs_res = vk_instance.enumeratePhysicalDevices();
-  if (phys_devs_res.result != vk::Result::eSuccess) {
-    return vk_fail(phys_devs_res.result, "Failed to enumerate physical devices");
+  auto r_physical_devices = vk_instance.enumeratePhysicalDevices();
+  if (r_physical_devices.result != vk::Result::eSuccess) {
+    return vk_fail(r_physical_devices.result, "Failed to enumerate physical devices");
   }
 
-  std::vector<vk::raii::PhysicalDevice> physicalDevices = phys_devs_res.value;
-  auto const devIter = std::ranges::find_if(physicalDevices, [&]( auto const & physicalDevice) {
-    return is_physical_device_suitable(physicalDevice);
+  std::vector<vk::raii::PhysicalDevice> physical_devices = r_physical_devices.value;
+  const auto device_it = std::ranges::find_if(physical_devices, [&](const auto& candidate) {
+    return is_physical_device_suitable(candidate);
   });
 
-  if (devIter == physicalDevices.end()) {
+  if (device_it == physical_devices.end()) {
     return mole::fail("No suitable physical device found");
   }
 
-  physical_device = *devIter;
+  physical_device = *device_it;
   texture_capacity = std::min(calculate_texture_capacity(physical_device.getProperties().limits), PREFERRED_MAX_TEXTURES);
   return mole::ok();
 }
@@ -135,9 +143,7 @@ bool VulkanContext::is_physical_device_suitable(const vk::PhysicalDevice &physic
   }
 
   // Required extensions
-  const std::vector<const char*> required_extensions = {
-      vk::KHRSwapchainExtensionName
-  };
+  const std::vector<const char*> required_extensions = {vk::KHRSwapchainExtensionName};
 
   const auto ext_res = physical_device.enumerateDeviceExtensionProperties();
   if (ext_res.result != vk::Result::eSuccess) {
@@ -159,25 +165,14 @@ bool VulkanContext::is_physical_device_suitable(const vk::PhysicalDevice &physic
   }
 
   // Feature checks
-  const auto features = physical_device.getFeatures2<
-      vk::PhysicalDeviceFeatures2,
-      vk::PhysicalDeviceVulkan11Features,
-      vk::PhysicalDeviceVulkan13Features,
-      vk::PhysicalDeviceDescriptorIndexingFeatures,
-      vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+  const auto features = physical_device.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceDescriptorIndexingFeatures, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
 
   const auto& v11 = features.template get<vk::PhysicalDeviceVulkan11Features>();
   const auto& v13 = features.template get<vk::PhysicalDeviceVulkan13Features>();
   const auto& desc_idx = features.template get<vk::PhysicalDeviceDescriptorIndexingFeatures>();
   const auto& dyn_state = features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
 
-  const bool supports_features =
-      v11.shaderDrawParameters &&
-      v13.synchronization2 &&
-      v13.dynamicRendering &&
-      desc_idx.descriptorBindingPartiallyBound &&
-      desc_idx.descriptorBindingSampledImageUpdateAfterBind &&
-      dyn_state.extendedDynamicState;
+  const bool supports_features = v11.shaderDrawParameters && v13.synchronization2 && v13.dynamicRendering && desc_idx.descriptorBindingPartiallyBound && desc_idx.descriptorBindingSampledImageUpdateAfterBind && dyn_state.extendedDynamicState;
 
   if (!supports_features) {
     return false;
@@ -206,24 +201,12 @@ Result<void> VulkanContext::create_logical_device() {
   }
 
   // query for Vulkan 1.3 features
-  auto supported_features = physical_device.getFeatures2<
-      vk::PhysicalDeviceFeatures2,
-      vk::PhysicalDeviceVulkan11Features,
-      vk::PhysicalDeviceVulkan13Features,
-      vk::PhysicalDeviceDescriptorIndexingFeatures,
-      vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+  auto supported_features = physical_device.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceDescriptorIndexingFeatures, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
 
-  const auto & supported_vulkan11 =
-      supported_features.get<vk::PhysicalDeviceVulkan11Features>();
-
-  const auto & supported_vulkan13 =
-      supported_features.get<vk::PhysicalDeviceVulkan13Features>();
-
-  const auto & supported_descriptor_indexing =
-      supported_features.get<vk::PhysicalDeviceDescriptorIndexingFeatures>();
-
-  const auto & supported_extended_dynamic_state =
-      supported_features.get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+  const auto& supported_vulkan11 = supported_features.get<vk::PhysicalDeviceVulkan11Features>();
+  const auto& supported_vulkan13 = supported_features.get<vk::PhysicalDeviceVulkan13Features>();
+  const auto& supported_descriptor_indexing = supported_features.get<vk::PhysicalDeviceDescriptorIndexingFeatures>();
+  const auto& supported_extended_dynamic_state = supported_features.get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
 
   if (!supported_vulkan11.shaderDrawParameters) {
     return mole::fail("Required Vulkan 1.1 feature shaderDrawParameters is not supported");
@@ -250,57 +233,45 @@ Result<void> VulkanContext::create_logical_device() {
   }
 
   vk::PhysicalDeviceVulkan11Features vulkan11_features{
-      .shaderDrawParameters = true
+    .shaderDrawParameters = true
   };
 
   vk::PhysicalDeviceVulkan12Features vulkan12_features{
     .shaderSampledImageArrayNonUniformIndexing = true,
     .descriptorBindingSampledImageUpdateAfterBind = true,
     .descriptorBindingPartiallyBound = true,
-    .runtimeDescriptorArray = true,
+    .runtimeDescriptorArray = true
   };
 
   vk::PhysicalDeviceVulkan13Features vulkan13_features{
-      .synchronization2 = true,
-      .dynamicRendering = true
+    .synchronization2 = true,
+    .dynamicRendering = true
   };
 
   vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT extended_dynamic_state_features{
-      .extendedDynamicState = true
+    .extendedDynamicState = true
   };
 
-  vk::StructureChain<
-      vk::PhysicalDeviceFeatures2,
-      vk::PhysicalDeviceVulkan11Features,
-      vk::PhysicalDeviceVulkan12Features,
-      vk::PhysicalDeviceVulkan13Features,
-      vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT
-  > feature_chain = {
-      {},
-      vulkan11_features,
-      vulkan12_features,
-      vulkan13_features,
-      extended_dynamic_state_features
-  };
+  using FeatureChain = vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features, vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>;
+  FeatureChain feature_chain = {{}, vulkan11_features, vulkan12_features, vulkan13_features, extended_dynamic_state_features};
 
   // create a Device
   float queue_priority = 0.5f;
 
   vk::DeviceQueueCreateInfo device_queue_create_info{
-      .queueFamilyIndex = queue_index,
-      .queueCount       = 1,
-      .pQueuePriorities = &queue_priority
+    .queueFamilyIndex = queue_index,
+    .queueCount = 1,
+    .pQueuePriorities = &queue_priority
   };
 
-  // FIX 2: Declare the required extensions locally before using them
   std::vector<const char*> required_device_extensions = {vk::KHRSwapchainExtensionName};
 
   vk::DeviceCreateInfo device_create_info{
-      .pNext                   = &feature_chain.get<vk::PhysicalDeviceFeatures2>(),
-      .queueCreateInfoCount    = 1,
-      .pQueueCreateInfos       = &device_queue_create_info,
-      .enabledExtensionCount   = static_cast<uint32_t>(required_device_extensions.size()),
-      .ppEnabledExtensionNames = required_device_extensions.data()
+    .pNext = &feature_chain.get<vk::PhysicalDeviceFeatures2>(),
+    .queueCreateInfoCount = 1,
+    .pQueueCreateInfos = &device_queue_create_info,
+    .enabledExtensionCount = static_cast<uint32_t>(required_device_extensions.size()),
+    .ppEnabledExtensionNames = required_device_extensions.data()
   };
 
   auto vkr_create_logical_device = physical_device.createDevice(device_create_info);

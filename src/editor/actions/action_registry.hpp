@@ -62,8 +62,8 @@ private:
 
   explicit ActionRegistry(const EditorContext& context);
 
-  Result<void> init();
-  Result<void> register_actions(std::span<const Action> table);
+  Result<void> register_actions
+(std::span<const Action> table);
   /** @brief Runs the action if it is (still) enabled in this context; a disabled action is a no-op. */
   Result<void> run_action(std::string_view id, const ActionContext& context) const;
 

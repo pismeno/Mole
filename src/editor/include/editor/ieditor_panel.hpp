@@ -1,4 +1,4 @@
-#pragma once 
+#pragma once
 
 #include <cstdint>
 
@@ -12,5 +12,5 @@ public:
 
   virtual Result<void> render(uint32_t dockspace_id) = 0;
 };
-  
+
 } // mole

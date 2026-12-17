@@ -67,4 +67,4 @@ private:
   static constexpr std::chrono::milliseconds debounce_delay{100};
 };
 
-} // namespace mole
+} // mole

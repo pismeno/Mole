@@ -10,5 +10,5 @@ public:
   virtual Result<void> execute() = 0;
   virtual Result<void> undo() = 0;
 };
-  
+
 } // mole

@@ -20,9 +20,9 @@ namespace mole {
 NodeOperations::NodeOperations(const SceneContext& scene_context) :
   scene(scene_context.scene),
   selection(scene_context.selection),
-  command_history(scene_context.command_history),
   read_binder(scene_context.read_binder),
-  write_binder(scene_context.write_binder) {}
+  write_binder(scene_context.write_binder),
+  command_history(scene_context.command_history) {}
 
 Result<NodeID> NodeOperations::create_child(NodeID parent_id, std::string_view node_type) {
   UUID parent_uuid{}; // nil = scene root

@@ -25,8 +25,8 @@ struct SceneContext {
   CommandHistory* command_history;
   NodeOperations* node_operations;
 
-  const ManagerReflectorBinder<JsonReadReflector>* read_binder;
-  const ManagerReflectorBinder<JsonWriteReflector>* write_binder;
+  ManagerReflectorBinder<JsonReadReflector>* read_binder;
+  ManagerReflectorBinder<JsonWriteReflector>* write_binder;
 };
 
 } // mole

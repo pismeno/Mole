@@ -13,7 +13,8 @@
 
 namespace mole {
 
-MaterialPool::MaterialPool(const ResourcesContext& context) : asset_manager(context.asset_manager) {}
+MaterialPool::MaterialPool(const ResourcesContext& context) :
+  asset_manager(context.asset_manager) {}
 
 bool MaterialPool::is_valid(MaterialID material_id) const noexcept { return entries.contains(material_id); }
 
@@ -88,7 +89,8 @@ Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(MaterialI
 
 Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(UUID uuid) const {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return get_vertex_shader(material_id);
+  MOLE_TRY_ASSIGN(AssetHandle<VertexShaderAsset> shader, get_vertex_shader(material_id), "material {}", uuid.to_string());
+  return shader;
 }
 
 Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(MaterialID material_id) const {
@@ -101,7 +103,8 @@ Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(Mater
 
 Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(UUID uuid) const {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return get_fragment_shader(material_id);
+  MOLE_TRY_ASSIGN(AssetHandle<FragmentShaderAsset> shader, get_fragment_shader(material_id), "material {}", uuid.to_string());
+  return shader;
 }
 
 Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std::string_view property) const {
@@ -119,7 +122,8 @@ Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std:
 
 Result<MaterialProperty> MaterialPool::get_property(UUID uuid, std::string_view property) const {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return get_property(material_id, property);
+  MOLE_TRY_ASSIGN(MaterialProperty value, get_property(material_id, property), "material {}", uuid.to_string());
+  return value;
 }
 
 Result<UUID> MaterialPool::get_uuid(MaterialID material_id) const {
@@ -140,7 +144,8 @@ Result<uint32_t> MaterialPool::get_version(MaterialID material_id) const {
 
 Result<uint32_t> MaterialPool::get_version(UUID uuid) const {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return get_version(material_id);
+  MOLE_TRY_ASSIGN(uint32_t version, get_version(material_id), "material {}", uuid.to_string());
+  return version;
 }
 
 Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view property, MaterialProperty value) {
@@ -161,7 +166,8 @@ Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view
 
 Result<void> MaterialPool::set_property(UUID uuid, std::string_view property, MaterialProperty value) {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return set_property(material_id, property, std::move(value));
+  MOLE_TRY(set_property(material_id, property, std::move(value)), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle<VertexShaderAsset> shader) {
@@ -177,7 +183,8 @@ Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle
 
 Result<void> MaterialPool::set_vertex_shader(UUID uuid, AssetHandle<VertexShaderAsset> shader) {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return set_vertex_shader(material_id, std::move(shader));
+  MOLE_TRY(set_vertex_shader(material_id, std::move(shader)), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHandle<FragmentShaderAsset> shader) {
@@ -193,7 +200,8 @@ Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHand
 
 Result<void> MaterialPool::set_fragment_shader(UUID uuid, AssetHandle<FragmentShaderAsset> shader) {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return set_fragment_shader(material_id, std::move(shader));
+  MOLE_TRY(set_fragment_shader(material_id, std::move(shader)), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_source_asset(MaterialID material_id, AssetHandle<MaterialAsset> asset) {
@@ -270,7 +278,8 @@ Result<void> MaterialPool::reload_from_source(MaterialID material_id) {
 
 Result<void> MaterialPool::reload_from_source(UUID uuid) {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return reload_from_source(material_id);
+  MOLE_TRY(reload_from_source(material_id), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 void MaterialPool::reload_all_from_source() {
@@ -299,7 +308,8 @@ Result<void> MaterialPool::destroy(MaterialID material_id) {
 
 Result<void> MaterialPool::destroy(UUID uuid) {
   MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  return destroy(material_id);
+  MOLE_TRY(destroy(material_id), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 void MaterialPool::clear() {

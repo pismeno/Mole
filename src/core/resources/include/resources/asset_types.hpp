@@ -72,7 +72,7 @@ struct ImageAsset : Asset {
 
   std::vector<uint8_t> pixel_data;
 
-  [[nodiscard]] const inline size_t get_size_bytes() const noexcept { return pixel_data.size(); }
+  [[nodiscard]] size_t get_size_bytes() const noexcept;
 
   static const ImageAsset FALLBACK;
 };
@@ -85,7 +85,7 @@ struct BinaryAsset : Asset {
 
   std::vector<uint8_t> data;
 
-  [[nodiscard]] const inline size_t get_size_bytes() const noexcept { return data.size(); }
+  [[nodiscard]] size_t get_size_bytes() const noexcept;
 
   static const BinaryAsset FALLBACK;
 };
@@ -143,11 +143,8 @@ struct SceneAsset : Asset {
 
   std::vector<uint8_t> payload;
 
-  [[nodiscard]] const inline size_t get_size_bytes() const noexcept { return payload.size(); }
-  [[nodiscard]] std::string_view as_string_view() const noexcept {
-    if (payload.empty()) return {};
-    return std::string_view(reinterpret_cast<const char*>(payload.data()), payload.size());
-  }
+  [[nodiscard]] size_t get_size_bytes() const noexcept;
+  [[nodiscard]] std::string_view as_string_view() const noexcept;
 
   static const SceneAsset FALLBACK;
 };

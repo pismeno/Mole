@@ -17,13 +17,13 @@ class ProcessOrchestrator;
 class AssetManager;
 class MaterialPool;
 struct EditorContext;
-  
+
 class ProjectAssetPipeline {
 public:
   ~ProjectAssetPipeline();
 
   void update();
-  
+
   static Result<std::unique_ptr<ProjectAssetPipeline>> create(const EditorContext& context, Project* project, ProjectAssets* project_assets);
 private:
   explicit ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets);
@@ -39,6 +39,5 @@ private:
   AssetManager* asset_manager;
   MaterialPool* material_pool;
 };
-  
-} // mole
 
+} // mole

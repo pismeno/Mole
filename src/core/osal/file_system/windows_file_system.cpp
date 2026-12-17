@@ -17,7 +17,8 @@ namespace {
 // Internal helper for RAII handle management, hidden in anonymous namespace
 class scoped_win32_handle {
 public:
-  explicit scoped_win32_handle(HANDLE raw_handle) : handle(raw_handle) {}
+  explicit scoped_win32_handle(HANDLE raw_handle) :
+    handle(raw_handle) {}
 
   ~scoped_win32_handle() {
     if (handle != INVALID_HANDLE_VALUE && handle != nullptr) {
@@ -57,7 +58,8 @@ std::string utf16_to_utf8(std::wstring_view utf16_str) {
 // RAII wrapper for FindFirstFile handles, which must be closed with FindClose (not CloseHandle)
 class scoped_find_handle {
 public:
-  explicit scoped_find_handle(HANDLE raw_handle) : handle(raw_handle) {}
+  explicit scoped_find_handle(HANDLE raw_handle) :
+    handle(raw_handle) {}
 
   ~scoped_find_handle() {
     if (handle != INVALID_HANDLE_VALUE) {
@@ -127,8 +129,7 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_bytes(std::string_view path
 
   std::wstring wpath = utf8_to_utf16(resolved.string());
 
-  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
 
   if (!file.is_valid()) {
     return fail("Failed to open file for reading: " + resolved.string());
@@ -163,8 +164,7 @@ Result<void> WindowsFileSystem::write_bytes(std::string_view path, const std::ve
 
   std::wstring wpath = utf8_to_utf16(resolved.string());
 
-  scoped_win32_handle file(
-      CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
     return fail("Failed to open file for writing: " + resolved.string());
@@ -191,8 +191,7 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
 
   std::wstring wpath = utf8_to_utf16(resolved.string());
 
-  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
+  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
 
   if (!file.is_valid()) {
     return fail("Failed to open file for chunk reading: " + resolved.string());
@@ -262,8 +261,7 @@ Result<void> WindowsFileSystem::make_file(std::string_view virtual_path) {
 
   std::wstring wpath = utf8_to_utf16(resolved.string());
 
-  scoped_win32_handle file(
-      CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+  scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
     return fail("Failed to create file: " + resolved.string());

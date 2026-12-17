@@ -42,7 +42,10 @@ target_sources(MoleTests
         ${MOLE_EDITOR_DIR}/project_assets.cpp
 )
 
+target_compile_options(MoleTests PRIVATE ${MOLE_COMPILE_OPTIONS})
+
 target_include_directories(MoleTests
+
         PRIVATE
         ${MOLE_EDITOR_DIR}/include
         ${CMAKE_SOURCE_DIR}/src

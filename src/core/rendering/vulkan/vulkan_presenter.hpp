@@ -49,10 +49,10 @@ public:
   [[nodiscard]] vk::Format get_format() const;
   [[nodiscard]] uint32_t get_image_count() const;
 
-  static Result<std::unique_ptr<VulkanPresenter>> create(const VulkanContext& vk_context, const IWindow* window);
+  static Result<std::unique_ptr<VulkanPresenter>> create(VulkanContext* vk_context, IWindow* window);
 
 private:
-  explicit VulkanPresenter(const VulkanContext& vk_context, const IWindow* window);
+  explicit VulkanPresenter(VulkanContext* vk_context, IWindow* window);
 
   Result<void> create_surface();
   Result<void> create_sync_objects();
@@ -70,13 +70,14 @@ private:
   };
   std::vector<vk::raii::Semaphore> render_finished;
 
-  const VulkanContext* vk_context;
-  const IWindow* window;
-
   uint32_t acquired_image_index = 0;
   vk::ImageLayout acquired_image_layout = vk::ImageLayout::eUndefined;
   bool acquired = false;
   bool needs_recreate = false;
+
+  IWindow* window;
+
+  VulkanContext* vk_context;
 };
 
 } // mole

@@ -35,7 +35,7 @@ public:
   Scene(Logger* logger, std::string scene_type_name);
   ~Scene();
 
-  [[nodiscard]] inline const std::string_view get_scene_type() const noexcept { return scene_type_name; }
+  [[nodiscard]] std::string_view get_scene_type() const noexcept;
 
   [[nodiscard]] bool is_node_valid(const NodeID node_id) const noexcept;
   /** @brief True if ancestor_id is a strict ancestor (parent, grandparent, ...) of node_id. */
@@ -65,7 +65,7 @@ public:
   /**
    * @return The highest index part of NodeID of a node that exists.
    */
-  [[nodiscard]] inline uint32_t get_highest_allocated_node_index() const noexcept { return nodes.slot_count(); }
+  [[nodiscard]] uint32_t get_highest_allocated_node_index() const noexcept;
 
   void update();
   void end_frame();

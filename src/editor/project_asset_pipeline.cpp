@@ -31,7 +31,7 @@ ProjectAssetPipeline::~ProjectAssetPipeline() { process_orchestrator->flush_and_
 
 Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project* project, ProjectAssets* project_assets) {
   auto project_asset_pipeline = std::unique_ptr<ProjectAssetPipeline>(new ProjectAssetPipeline(context, project, project_assets));
-  
+
   MOLE_TRY_ASSIGN(project_asset_pipeline->assets_file_watcher, FileWatcher::create("project://assets/", context));
 
   return std::move(project_asset_pipeline);
@@ -68,14 +68,12 @@ void ProjectAssetPipeline::update() {
   assert(r_resolve_cache && "Failed to resolve assets cache, which shouldve been mounted when creating WorkspaceState");
   std::filesystem::path cache_path = r_resolve_cache.value();
 
-  std::vector<std::string> meta_files_command = {r_python_path.value().generic_string(),
-                                                 r_meta_script.value().generic_string()};
-  std::vector<std::string> cook_command = {r_python_path.value().generic_string(),
-                                           r_cook_script.value().generic_string(), cache_path.string()};
+  std::vector<std::string> meta_files_command = {r_python_path.value().generic_string(), r_meta_script.value().generic_string()};
+  std::vector<std::string> cook_command = {r_python_path.value().generic_string(), r_cook_script.value().generic_string(), cache_path.string()};
 
   bool files_added = false;
   std::vector<std::string> cooked_relative_paths;
-  
+
   for (const auto& fw_event : fw_events) {
     // Directory changes only affect the asset tree, which is rebuilt after this loop
     if (fw_event.path_type == EFileWatchPathType::DIRECTORY) continue;
@@ -110,46 +108,45 @@ void ProjectAssetPipeline::update() {
 
   if (files_added) {
     // Capture cooked_relative_paths by value so the async callbacks can safely access it later
-    auto r_gen_meta_files_process =
-        process_orchestrator->spawn(meta_files_command, [this, cook_command, cooked_relative_paths] {
-          auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
-            // Rebuild first so the tree picks up the .meta files gen_asset_meta_files.py just wrote
-            if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
-              logger->error(r_rebuild.failure(), "Failed to rebuild asset tree");
-            }
-            const AssetTree& tree = project_assets->get_tree();
+    auto r_gen_meta_files_process = process_orchestrator->spawn(meta_files_command, [this, cook_command, cooked_relative_paths] {
+      auto r_cook_assets_process = process_orchestrator->spawn(cook_command, [this, cooked_relative_paths] {
+        // Rebuild first so the tree picks up the .meta files gen_asset_meta_files.py just wrote
+        if (auto r_rebuild = project_assets->rebuild_asset_tree(); !r_rebuild) {
+          logger->error(r_rebuild.failure(), "Failed to rebuild asset tree");
+        }
+        const AssetTree& tree = project_assets->get_tree();
 
-            // Loop through the paths for the assets we just cooked
-            for (const std::string& rel_path : cooked_relative_paths) {
-              uint32_t file = tree.find_file(rel_path);
-              if (file == AssetTree::INVALID_INDEX || tree.files[file].state != EAssetFileState::META_READY) {
-                logger->error("Failed to get cooked assets for {}: no valid .meta file", rel_path);
-                continue;
-              }
+        // Loop through the paths for the assets we just cooked
+        for (const std::string& rel_path : cooked_relative_paths) {
+          uint32_t file = tree.find_file(rel_path);
+          if (file == AssetTree::INVALID_INDEX || tree.files[file].state != EAssetFileState::META_READY) {
+            logger->error("Failed to get cooked assets for {}: no valid .meta file", rel_path);
+            continue;
+          }
 
-              for (const AssetRef& cooked : tree.cooked_of(file)) {
-                const UUID& uuid = cooked.uuid;
-                auto r_reload = asset_manager->reload(uuid);
-                if (!r_reload) {
-                  logger->error(r_reload.failure(), "Failed to reload asset {} ({})", rel_path, uuid.to_string());
+          for (const AssetRef& cooked : tree.cooked_of(file)) {
+            const UUID& uuid = cooked.uuid;
+            auto r_reload = asset_manager->reload(uuid);
+            if (!r_reload) {
+              logger->error(r_reload.failure(), "Failed to reload asset {} ({})", rel_path, uuid.to_string());
+            } else {
+              logger->info("Reloaded asset {}", uuid.to_string());
+              if (material_pool->is_valid(uuid)) {
+                auto r_reload_mat = material_pool->reload_from_source(uuid);
+                if (r_reload_mat) {
+                  logger->info("Reloaded material {}", uuid.to_string());
                 } else {
-                  logger->info("Reloaded asset {}", uuid.to_string());
-                  if (material_pool->is_valid(uuid)) {
-                    auto r_reload_mat = material_pool->reload_from_source(uuid);
-                    if (r_reload_mat) {
-                      logger->info("Reloaded material {}", uuid.to_string());
-                    } else {
-                      logger->error(r_reload_mat.failure(), "Failed to reload material {} ({})", rel_path, uuid.to_string());
-                    }
-                  }
+                  logger->error(r_reload_mat.failure(), "Failed to reload material {} ({})", rel_path, uuid.to_string());
                 }
               }
             }
-          });
-          if (!r_cook_assets_process) {
-            logger->error(r_cook_assets_process.failure(), "Failed to start cook_assets_process");
           }
-        });
+        }
+      });
+      if (!r_cook_assets_process) {
+        logger->error(r_cook_assets_process.failure(), "Failed to start cook_assets_process");
+      }
+    });
     if (!r_gen_meta_files_process) {
       logger->error(r_gen_meta_files_process.failure(), "Failed to start gen_meta_files_process");
     }

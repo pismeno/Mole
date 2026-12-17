@@ -23,19 +23,18 @@ struct VulkanPipelineOptions {
 };
 
 class VulkanPipeline {
- public:
+public:
   ~VulkanPipeline() = default;
 
-  inline const vk::raii::PipelineLayout& get_layout() const { return pipeline_layout; }
-  inline const vk::raii::Pipeline& get_pipeline() const { return graphics_pipeline; }
+  [[nodiscard]] const vk::raii::PipelineLayout& get_layout() const;
+  [[nodiscard]] const vk::raii::Pipeline& get_pipeline() const;
 
   void bind(const vk::raii::CommandBuffer& command_buffer) const;
 
   static Result<std::unique_ptr<VulkanPipeline>> create(const VulkanPipelineOptions& options);
- private:
-  explicit VulkanPipeline() = default;
 
-  Result<void> create_graphics_pipeline(const VulkanPipelineOptions& options);
+private:
+  explicit VulkanPipeline() = default;
 
   vk::raii::PipelineLayout pipeline_layout = nullptr;
   vk::raii::Pipeline graphics_pipeline = nullptr;

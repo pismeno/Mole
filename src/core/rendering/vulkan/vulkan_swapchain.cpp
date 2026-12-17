@@ -17,9 +17,7 @@
 
 namespace mole {
 
-Result<std::unique_ptr<VulkanSwapchain>> VulkanSwapchain::create(const VulkanContext& vk_context,
-                                                                 const vk::raii::SurfaceKHR& surface,
-                                                                 vk::Extent2D extent) {
+Result<std::unique_ptr<VulkanSwapchain>> VulkanSwapchain::create(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface, vk::Extent2D extent) {
   std::unique_ptr<VulkanSwapchain> swapchain(new VulkanSwapchain());
 
   MOLE_TRY(swapchain->create_swap_chain(vk_context, surface, extent));
@@ -29,6 +27,7 @@ Result<std::unique_ptr<VulkanSwapchain>> VulkanSwapchain::create(const VulkanCon
 }
 
 ESwapchainStatus to_swapchain_status(vk::Result result) {
+  // vk::Result has far more values than a present/acquire can return; everything else is a generic error.
   switch (result) {
     case vk::Result::eSuccess:
       return ESwapchainStatus::Ok;
@@ -45,34 +44,26 @@ ESwapchainStatus to_swapchain_status(vk::Result result) {
   }
 }
 
-vk::SurfaceFormatKHR choose_swap_surface_format(std::vector<vk::SurfaceFormatKHR> const &availableFormats) {
-  const auto formatIt = std::ranges::find_if(
-      availableFormats,
-      [](const auto &format) { return format.format == vk::Format::eB8G8R8A8Srgb && format.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear; });
-  return formatIt != availableFormats.end() ? *formatIt : availableFormats[0];
+vk::SurfaceFormatKHR choose_swap_surface_format(const std::vector<vk::SurfaceFormatKHR>& available_formats) {
+  const auto format_it = std::ranges::find_if(available_formats, [](const auto& format) { return format.format == vk::Format::eB8G8R8A8Srgb && format.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear; });
+  return format_it != available_formats.end() ? *format_it : available_formats[0];
 }
 
-vk::PresentModeKHR choose_swap_present_mode(std::vector<vk::PresentModeKHR> const &availablePresentModes)
-{
-  assert(std::ranges::any_of(availablePresentModes, [](auto presentMode) {return presentMode == vk::PresentModeKHR::eFifo;}));
-  return std::ranges::any_of(availablePresentModes,
-                             [](const vk::PresentModeKHR value) {return vk::PresentModeKHR::eMailbox == value;}) ?
-         vk::PresentModeKHR::eMailbox :
-         vk::PresentModeKHR::eFifo;
+vk::PresentModeKHR choose_swap_present_mode(const std::vector<vk::PresentModeKHR>& available_present_modes) {
+  assert(std::ranges::any_of(available_present_modes, [](auto present_mode) { return present_mode == vk::PresentModeKHR::eFifo; }));
+  const bool has_mailbox = std::ranges::any_of(available_present_modes, [](vk::PresentModeKHR value) { return value == vk::PresentModeKHR::eMailbox; });
+  return has_mailbox ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eFifo;
 }
 
-uint32_t choose_swap_min_image_count(vk::SurfaceCapabilitiesKHR const &surfaceCapabilities)
-{
-  auto minImageCount = std::max(3u, surfaceCapabilities.minImageCount);
-  if ((0 < surfaceCapabilities.maxImageCount) && (surfaceCapabilities.maxImageCount < minImageCount))
-  {
-    minImageCount = surfaceCapabilities.maxImageCount;
+uint32_t choose_swap_min_image_count(const vk::SurfaceCapabilitiesKHR& surface_capabilities) {
+  uint32_t min_image_count = std::max(3u, surface_capabilities.minImageCount);
+  if (0 < surface_capabilities.maxImageCount && surface_capabilities.maxImageCount < min_image_count) {
+    min_image_count = surface_capabilities.maxImageCount;
   }
-  return minImageCount;
+  return min_image_count;
 }
 
-Result<void> VulkanSwapchain::create_swap_chain(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface,
-                                               vk::Extent2D extent) {
+Result<void> VulkanSwapchain::create_swap_chain(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface, vk::Extent2D extent) {
   const vk::raii::PhysicalDevice& physical_device = vk_context.get_physical_device();
 
   auto caps_res = physical_device.getSurfaceCapabilitiesKHR(*surface);
@@ -85,28 +76,28 @@ Result<void> VulkanSwapchain::create_swap_chain(const VulkanContext& vk_context,
 
   auto modes_res = physical_device.getSurfacePresentModesKHR(*surface);
   if (modes_res.result != vk::Result::eSuccess) return vk_fail(modes_res.result, "Failed to get present modes");
-  std::vector<vk::PresentModeKHR> availablePresentModes = modes_res.value;
+  std::vector<vk::PresentModeKHR> available_present_modes = modes_res.value;
 
   swap_chain_extent = extent;
   if (swap_chain_extent.width == 0 || swap_chain_extent.height == 0) {
     return mole::fail("Cannot create swapchain with zero extent");
   }
-  uint32_t minImageCount = choose_swap_min_image_count(surface_capabilities);
+  uint32_t min_image_count = choose_swap_min_image_count(surface_capabilities);
   swap_chain_surface_format = choose_swap_surface_format(available_formats);
 
   vk::SwapchainCreateInfoKHR swap_chain_create_info{
-      .surface          = *surface,
-      .minImageCount    = minImageCount,
-      .imageFormat      = swap_chain_surface_format.format,
-      .imageColorSpace  = swap_chain_surface_format.colorSpace,
-      .imageExtent      = swap_chain_extent,
-      .imageArrayLayers = 1,
-      .imageUsage       = vk::ImageUsageFlagBits::eColorAttachment,
-      .imageSharingMode = vk::SharingMode::eExclusive,
-      .preTransform     = surface_capabilities.currentTransform,
-      .compositeAlpha   = vk::CompositeAlphaFlagBitsKHR::eOpaque,
-      .presentMode      = choose_swap_present_mode(availablePresentModes),
-      .clipped          = true
+    .surface = *surface,
+    .minImageCount = min_image_count,
+    .imageFormat = swap_chain_surface_format.format,
+    .imageColorSpace = swap_chain_surface_format.colorSpace,
+    .imageExtent = swap_chain_extent,
+    .imageArrayLayers = 1,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment,
+    .imageSharingMode = vk::SharingMode::eExclusive,
+    .preTransform = surface_capabilities.currentTransform,
+    .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
+    .presentMode = choose_swap_present_mode(available_present_modes),
+    .clipped = true
   };
 
   const vk::raii::Device& logical_device = vk_context.get_logical_device();
@@ -130,16 +121,19 @@ Result<void> VulkanSwapchain::create_image_views(const VulkanContext& vk_context
   assert(swap_chain_image_views.empty());
 
   vk::ImageViewCreateInfo image_view_create_info{
-      .viewType         = vk::ImageViewType::e2D,
-      .format           = swap_chain_surface_format.format,
-      .components       = {vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity},
-      .subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eColor, .levelCount = 1, .layerCount = 1},
+    .viewType = vk::ImageViewType::e2D,
+    .format = swap_chain_surface_format.format,
+    .components = {vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity},
+    .subresourceRange = {
+      .aspectMask = vk::ImageAspectFlagBits::eColor,
+      .levelCount = 1,
+      .layerCount = 1
+    }
   };
 
   const vk::raii::Device& logical_device = vk_context.get_logical_device();
   vk::Device raw_device = *logical_device;
-  for (auto &image : swap_chain_images)
-  {
+  for (vk::Image image : swap_chain_images) {
     image_view_create_info.image = image;
 
     auto view_res = raw_device.createImageView(image_view_create_info);
@@ -153,8 +147,7 @@ Result<void> VulkanSwapchain::create_image_views(const VulkanContext& vk_context
   return mole::ok();
 }
 
-Result<void> VulkanSwapchain::recreate(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface,
-                                      vk::Extent2D extent) {
+Result<void> VulkanSwapchain::recreate(const VulkanContext& vk_context, const vk::raii::SurfaceKHR& surface, vk::Extent2D extent) {
   vk::Result vkr_wait_idle = vk_context.get_logical_device().waitIdle();
   if (vkr_wait_idle != vk::Result::eSuccess) {
     return vk_fail(vkr_wait_idle, "Failed to wait for device idle before swapchain recreation");
@@ -180,8 +173,16 @@ SwapchainAcquireResult VulkanSwapchain::acquire_next_image(const vk::raii::Semap
   return result;
 }
 
-const vk::raii::SwapchainKHR& VulkanSwapchain::get_swapchain() const {
-  return swap_chain;
-}
+const vk::Extent2D& VulkanSwapchain::get_extent() const { return swap_chain_extent; }
+
+const vk::SurfaceFormatKHR& VulkanSwapchain::get_surface_format() const { return swap_chain_surface_format; }
+
+const std::vector<vk::raii::ImageView>& VulkanSwapchain::get_image_views() const { return swap_chain_image_views; }
+
+const std::vector<vk::Image>& VulkanSwapchain::get_images() const { return swap_chain_images; }
+
+size_t VulkanSwapchain::get_image_count() const { return swap_chain_images.size(); }
+
+const vk::raii::SwapchainKHR& VulkanSwapchain::get_swapchain() const { return swap_chain; }
 
 } // mole
