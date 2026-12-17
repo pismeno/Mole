@@ -4,8 +4,8 @@
 #include <span>
 
 #include "editor/actions/action.hpp"
-#include "editor/node_operations.hpp"
-#include "editor/scene_context.hpp"
+#include "editor/states/workspace/node_operations.hpp"
+#include "editor/states/workspace/scene_context.hpp"
 #include "node_system/scene.hpp"
 #include "utils/result.hpp"
 

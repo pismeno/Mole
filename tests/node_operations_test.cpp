@@ -2,11 +2,11 @@
 
 #include <doctest/doctest.h>
 
-#include "editor/command_history.hpp"
-#include "editor/command_timeline.hpp"
-#include "editor/node_operations.hpp"
-#include "editor/scene_context.hpp"
-#include "editor/scene_selection.hpp"
+#include "editor/states/workspace/command_history.hpp"
+#include "editor/states/workspace/command_timeline.hpp"
+#include "editor/states/workspace/node_operations.hpp"
+#include "editor/states/workspace/scene_context.hpp"
+#include "editor/states/workspace/scene_selection.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_types.hpp"

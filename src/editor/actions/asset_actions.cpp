@@ -7,13 +7,13 @@
 #include <string>
 
 #include "editor/actions/action.hpp"
-#include "editor/command_history.hpp"
-#include "editor/commands/delete_asset_command.hpp"
+#include "editor/states/workspace/command_history.hpp"
+#include "editor/states/workspace/commands/delete_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
-#include "editor/iworkspace_dialogs.hpp"
-#include "editor/project_assets.hpp"
-#include "editor/iscene_switcher.hpp"
+#include "editor/states/workspace/iworkspace_dialogs.hpp"
+#include "editor/states/workspace/project_assets.hpp"
+#include "editor/states/workspace/iscene_switcher.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 

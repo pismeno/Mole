@@ -5,9 +5,9 @@
 
 #include <doctest/doctest.h>
 
-#include "editor/command_history.hpp"
-#include "editor/command_timeline.hpp"
-#include "editor/icommand.hpp"
+#include "editor/states/workspace/command_history.hpp"
+#include "editor/states/workspace/command_timeline.hpp"
+#include "editor/states/workspace/icommand.hpp"
 #include "utils/result.hpp"
 
 using namespace mole;

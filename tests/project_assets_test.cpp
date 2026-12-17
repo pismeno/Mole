@@ -11,7 +11,7 @@
 #include <doctest/doctest.h>
 
 #include "editor/editor_context.hpp"
-#include "editor/project_assets.hpp"
+#include "editor/states/workspace/project_assets.hpp"
 #include "osal/ifile_system.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"

@@ -4,7 +4,7 @@
 #include <span>
 
 #include "editor/actions/action.hpp"
-#include "editor/command_timeline.hpp"
+#include "editor/states/workspace/command_timeline.hpp"
 #include "utils/result.hpp"
 
 namespace mole {

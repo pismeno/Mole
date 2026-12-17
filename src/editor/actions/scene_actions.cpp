@@ -4,8 +4,8 @@
 #include <span>
 
 #include "editor/actions/action.hpp"
-#include "editor/scene_context.hpp"
-#include "editor/scene_document.hpp"
+#include "editor/states/workspace/scene_context.hpp"
+#include "editor/states/workspace/scene_document.hpp"
 #include "utils/result.hpp"
 
 namespace mole {

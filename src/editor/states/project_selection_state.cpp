@@ -11,7 +11,7 @@
 #include "editor/ifile_dialogs.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/project.hpp"
-#include "editor/states/workspace_state.hpp"
+#include "editor/states/workspace/workspace_state.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "utils/result.hpp"

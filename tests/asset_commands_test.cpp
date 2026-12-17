@@ -9,13 +9,13 @@
 
 #include <doctest/doctest.h>
 
-#include "editor/asset_tree.hpp"
-#include "editor/command_history.hpp"
-#include "editor/command_timeline.hpp"
-#include "editor/commands/delete_asset_command.hpp"
-#include "editor/commands/rename_asset_command.hpp"
+#include "editor/states/workspace/asset_tree.hpp"
+#include "editor/states/workspace/command_history.hpp"
+#include "editor/states/workspace/command_timeline.hpp"
+#include "editor/states/workspace/commands/delete_asset_command.hpp"
+#include "editor/states/workspace/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
-#include "editor/project_assets.hpp"
+#include "editor/states/workspace/project_assets.hpp"
 #include "osal/ifile_system.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"

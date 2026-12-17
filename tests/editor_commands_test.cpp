@@ -5,11 +5,11 @@
 #include <doctest/doctest.h>
 #include <glm/glm.hpp>
 
-#include "editor/command_history.hpp"
-#include "editor/command_timeline.hpp"
-#include "editor/commands/create_node_command.hpp"
-#include "editor/commands/destroy_node_command.hpp"
-#include "editor/commands/reparent_node_command.hpp"
+#include "editor/states/workspace/command_history.hpp"
+#include "editor/states/workspace/command_timeline.hpp"
+#include "editor/states/workspace/commands/create_node_command.hpp"
+#include "editor/states/workspace/commands/destroy_node_command.hpp"
+#include "editor/states/workspace/commands/reparent_node_command.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/managers/transform_manager.hpp"
