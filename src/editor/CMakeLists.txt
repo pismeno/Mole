@@ -39,6 +39,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/command_history.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/command_timeline.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/ieditor_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/ieditor_tab.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_selection.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_context.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_session.hpp

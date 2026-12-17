@@ -79,6 +79,28 @@ ImGuiComboScope::operator bool() const {
   return open;
 }
 
+ImGuiTabBarScope::ImGuiTabBarScope(const char* str_id, int tab_bar_flags) :
+  open(ImGui::BeginTabBar(str_id, tab_bar_flags)) {}
+
+ImGuiTabBarScope::~ImGuiTabBarScope() {
+  if (open) ImGui::EndTabBar();
+}
+
+ImGuiTabBarScope::operator bool() const {
+  return open;
+}
+
+ImGuiTabItemScope::ImGuiTabItemScope(const char* label, bool* p_open, int tab_item_flags) :
+  open(ImGui::BeginTabItem(label, p_open, tab_item_flags)) {}
+
+ImGuiTabItemScope::~ImGuiTabItemScope() {
+  if (open) ImGui::EndTabItem();
+}
+
+ImGuiTabItemScope::operator bool() const {
+  return open;
+}
+
 ImGuiDragDropSourceScope::ImGuiDragDropSourceScope(int drag_drop_flags) :
 
   open(ImGui::BeginDragDropSource(drag_drop_flags)) {}

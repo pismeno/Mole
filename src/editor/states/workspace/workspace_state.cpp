@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -10,11 +11,13 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/command_timeline.hpp"
 #include "editor/states/workspace/im_gui_workspace_modals.hpp"
 #include "editor/editor_context.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "editor/states/workspace/ieditor_panel.hpp"
 #include "editor/states/workspace/panels/asset_browser_panel.hpp"
 #include "editor/states/workspace/panels/logs_panel.hpp"
@@ -140,7 +143,10 @@ Result<void> WorkspaceState::render() {
     logger->error(r_shortcuts.failure(), "Failed to queue a shortcut action");
   }
 
-  render_panels(scene_session->get_panels(), dockspace_id);
+  auto r_tabs = render_editor_tabs();
+  if (!r_tabs) {
+    logger->error(r_tabs.failure(), "Failed to render editor tabs");
+  }
   render_panels(panels, dockspace_id);
 
   auto r_scene_modals = scene_session->render_modals();
@@ -154,6 +160,26 @@ Result<void> WorkspaceState::render() {
     logger->error(r_workspace_modals.failure(), "Failed to render workspace modals");
   }
 
+  return mole::ok();
+}
+
+Result<void> WorkspaceState::render_editor_tabs() {
+  ImGuiWindowClass host_class;
+  // The tab bar inside replaces the dock tab. Nothing may dock over the host: a window tabbed next to it would hide the
+  // host, and with it every editor tab
+  host_class.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_AutoHideTabBar | ImGuiDockNodeFlags_NoDockingOverMe;
+  ImGui::SetNextWindowClass(&host_class);
+
+  std::optional<ImGuiPanelScope> host;
+  {
+    // Popped right after Begin: the panels rendered inside the host are windows too and must keep the normal padding
+    ImGuiStyleVarScope padding{ImGuiStyleVar_WindowPadding, 0.0f, 0.0f};
+    host.emplace("Editor Tabs", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  }
+
+  // No early return when the host or the tab bar didn't begin: a hidden host sends every tab down its keep-alive path
+  ImGuiTabBarScope tab_bar{"##EditorTabs"};
+  MOLE_TRY(scene_session->render(0), "scene tab");
   return mole::ok();
 }
 

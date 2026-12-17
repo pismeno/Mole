@@ -44,7 +44,7 @@ GameViewportPanel::~GameViewportPanel() {
 Result<void> GameViewportPanel::render(uint32_t dockspace_id) {
   ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  ImGuiPanelScope panel{"Game Viewport"};
+  ImGuiPanelScope panel{WINDOW_NAME};
   ImGui::PopStyleVar();
   if (panel) {
     MOLE_TRY(render_game_viewport());

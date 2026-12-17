@@ -20,6 +20,7 @@ struct SceneContext;
 
 class GameViewportPanel : public IEditorPanel {
 public:
+  static constexpr const char* WINDOW_NAME = "Game Viewport";
   static constexpr float PPU = 32.0f; // TODO move into some sort of settings
 
   static Result<std::unique_ptr<GameViewportPanel>> create(const EditorContext& context, const SceneContext& scene_context);

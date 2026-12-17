@@ -1,10 +1,12 @@
 #include "editor/states/workspace/scene_session.hpp"
 
+#include <format>
 #include <memory>
-#include <span>
+#include <string>
 #include <utility>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "editor/actions/action.hpp"
 #include "editor/actions/action_registry.hpp"
@@ -13,6 +15,7 @@
 #include "editor/actions/scene_actions.hpp"
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/editor_context.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "editor/states/workspace/ieditor_panel.hpp"
 #include "editor/states/workspace/im_gui_scene_modals.hpp"
 #include "editor/states/workspace/node_operations.hpp"
@@ -25,6 +28,7 @@
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene_factory.hpp"
+#include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -112,8 +116,53 @@ Result<void> SceneSession::handle_shortcuts() {
   return mole::ok();
 }
 
-std::span<const std::unique_ptr<IEditorPanel>> SceneSession::get_panels() const {
-  return panels;
+Result<void> SceneSession::render(uint32_t /*dockspace_id*/) {
+  // Independent of the ID stack: BeginTabBar pushes its ID, and the keep-alive path may run without the tab bar
+  const ImGuiID tab_dockspace_id = ImHashStr("SceneTabDockspace");
+  const std::string label = std::format("{}###SceneTab", scene_document->get_relative_asset_path());
+
+  // The tab's dockspace and its panels share a class that refuses unclassed windows: scene panels dock only inside
+  // this tab (or float), and the shared panels (Asset Browser, Logs) can't dock into it
+  ImGuiWindowClass panel_class;
+  panel_class.ClassId = tab_dockspace_id;
+  panel_class.DockingAllowUnclassed = false;
+
+  ImGuiTabItemScope tab{label.c_str()};
+  if (!tab) {
+    // Hidden tab or hidden host window: windows docked into an unsubmitted dockspace would undock. The class is passed
+    // here too because DockSpace overwrites the node's class on every call
+    ImGui::DockSpace(tab_dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_KeepAliveOnly, &panel_class);
+    return mole::ok();
+  }
+
+  if (!ImGui::DockBuilderGetNode(tab_dockspace_id)) {
+    build_default_layout(tab_dockspace_id);
+  }
+  ImGui::DockSpace(tab_dockspace_id, ImVec2(0.0f, 0.0f), 0, &panel_class);
+
+  // Panel failures are rare and user-triggered: keep the first, WorkspaceState logs it
+  FirstFailure failures;
+  for (const auto& panel : panels) {
+    // Applies to the panel's own window: every scene panel begins its window before any other window
+    ImGui::SetNextWindowClass(&panel_class);
+    failures.keep(panel->render(tab_dockspace_id));
+  }
+  MOLE_TRY(std::move(failures).take());
+  return mole::ok();
+}
+
+void SceneSession::build_default_layout(uint32_t dockspace_id) {
+  ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
+  ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetContentRegionAvail());
+
+  ImGuiID center_id = dockspace_id;
+  ImGuiID hierarchy_id = ImGui::DockBuilderSplitNode(center_id, ImGuiDir_Right, 0.2f, nullptr, &center_id);
+  const ImGuiID inspector_id = ImGui::DockBuilderSplitNode(hierarchy_id, ImGuiDir_Down, 0.45f, nullptr, &hierarchy_id);
+
+  ImGui::DockBuilderDockWindow(GameViewportPanel::WINDOW_NAME, center_id);
+  ImGui::DockBuilderDockWindow(SceneHierarchyPanel::WINDOW_NAME, hierarchy_id);
+  ImGui::DockBuilderDockWindow(NodeInspectorPanel::WINDOW_NAME, inspector_id);
+  ImGui::DockBuilderFinish(dockspace_id);
 }
 
 Result<void> SceneSession::render_modals() {

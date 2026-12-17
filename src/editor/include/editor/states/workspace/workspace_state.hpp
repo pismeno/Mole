@@ -49,14 +49,16 @@ private:
   Result<void> create_panels();
   Result<std::unique_ptr<SceneSession>> create_scene_session(std::string_view path);
   void apply_pending_scene_load();
+  /**
+   * @brief Draws the "Editor Tabs" host window with its tab bar and renders every tab, even when the host is hidden, so
+   * hidden tabs keep their dockspaces alive.
+   */
+  Result<void> render_editor_tabs();
   void render_panels(std::span<const std::unique_ptr<IEditorPanel>> panels_to_render, uint32_t dockspace_id);
 
   std::unique_ptr<Project> project;
   std::unique_ptr<ProjectAssets> project_assets;
   std::unique_ptr<ProjectAssetPipeline> project_asset_pipeline;
-  // Declaration order is destruction order in reverse: the timeline outlives every history registered with it, and
-  // the asset history (whose delete commands purge the trash through project_assets) goes before project_assets, and
-  // the workspace modals (which push onto the asset history) go before the history
   std::unique_ptr<CommandTimeline> command_timeline;
   std::unique_ptr<CommandHistory> asset_history;
   std::unique_ptr<ImGuiWorkspaceModals> workspace_modals;

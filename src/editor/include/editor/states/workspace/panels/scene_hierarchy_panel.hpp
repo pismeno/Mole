@@ -25,6 +25,8 @@ struct EditorContext;
  */
 class SceneHierarchyPanel : public IEditorPanel {
 public:
+  static constexpr const char* WINDOW_NAME = "Scene Hierarchy";
+
   SceneHierarchyPanel(const EditorContext& context, const SceneContext& scene_context, ProjectAssets* project_assets);
 
   Result<void> render(uint32_t dockspace_id) override;

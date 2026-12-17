@@ -29,6 +29,8 @@ struct SceneContext;
  */
 class NodeInspectorPanel : public IEditorPanel {
 public:
+  static constexpr const char* WINDOW_NAME = "Node Inspector";
+
   explicit NodeInspectorPanel(const EditorContext& context, const SceneContext& scene_context);
   ~NodeInspectorPanel() override;
 

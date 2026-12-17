@@ -54,7 +54,7 @@ Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
   }
 
   FirstFailure failures;
-  ImGuiPanelScope window{"Scene Hierarchy"};
+  ImGuiPanelScope window{WINDOW_NAME};
   if (window) {
     for (NodeID root : scene->get_root_nodes()) {
       failures.keep(render_hierarchy_node(root));

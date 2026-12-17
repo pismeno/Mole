@@ -121,6 +121,38 @@ private:
   bool open;
 };
 
+/** @brief ImGui::BeginTabBar / ImGui::EndTabBar. EndTabBar() is called only if the tab bar began. */
+class [[nodiscard]] ImGuiTabBarScope {
+public:
+  /** @param tab_bar_flags ImGuiTabBarFlags */
+  explicit ImGuiTabBarScope(const char* str_id, int tab_bar_flags = 0);
+  ~ImGuiTabBarScope();
+
+  ImGuiTabBarScope(const ImGuiTabBarScope&) = delete;
+  ImGuiTabBarScope& operator=(const ImGuiTabBarScope&) = delete;
+
+  explicit operator bool() const;
+
+private:
+  bool open;
+};
+
+/** @brief ImGui::BeginTabItem / ImGui::EndTabItem. EndTabItem() is called only if the tab item is selected and shown. */
+class [[nodiscard]] ImGuiTabItemScope {
+public:
+  /** @param tab_item_flags ImGuiTabItemFlags */
+  explicit ImGuiTabItemScope(const char* label, bool* p_open = nullptr, int tab_item_flags = 0);
+  ~ImGuiTabItemScope();
+
+  ImGuiTabItemScope(const ImGuiTabItemScope&) = delete;
+  ImGuiTabItemScope& operator=(const ImGuiTabItemScope&) = delete;
+
+  explicit operator bool() const;
+
+private:
+  bool open;
+};
+
 /** @brief ImGui::BeginDragDropSource / ImGui::EndDragDropSource.
  The end call happens only if the source is active. */
 class [[nodiscard]] ImGuiDragDropSourceScope {
