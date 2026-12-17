@@ -65,7 +65,7 @@ Result<void> open_scene_asset(const ActionContext& context) {
 constexpr std::array ASSET_ACTIONS{
   Action{
     .id = ASSET_FILE_OPEN,
-    .label = "Open with default app",
+    .label = "Open file",
     .enabled = &is_target_path_valid,
     .run = &open_asset_file
   },

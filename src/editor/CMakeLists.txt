@@ -48,12 +48,25 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/asset_type_name.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/context_menus.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/action.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/action_registry.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/asset_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/action.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/action_registry.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/edit_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/node_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/scene_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/asset_actions.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/dialogs/im_gui_workspace_dialogs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/panels/game_viewport_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/panels/scene_hierarchy_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/panels/node_inspector_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/panels/asset_browser_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/panels/logs_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/edit_node_manager_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/reparent_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/destroy_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/create_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/rename_asset_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/commands/delete_asset_command.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_styles.cpp
@@ -80,39 +93,26 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/asset_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/iim_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_bridge/win32_vulkan_im_gui_bridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/ifile_dialogs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/idesktop_shell.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/dialogs/im_gui_workspace_dialogs.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/dialogs/im_gui_workspace_dialogs.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_workspace_dialogs.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/game_viewport_panel.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/scene_hierarchy_panel.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/node_inspector_panel.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/asset_browser_panel.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/panels/logs_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/asset_type_name.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_scopes.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/edit_node_manager_command.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/reparent_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/reparent_node_command.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/destroy_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/destroy_node_command.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/create_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/create_node_command.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/rename_asset_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/rename_asset_command.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/commands/delete_asset_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/commands/delete_asset_command.cpp
 )
 

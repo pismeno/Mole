@@ -1,4 +1,4 @@
-#include "game_viewport_panel.hpp"
+#include "editor/panels/game_viewport_panel.hpp"
 
 #include <cmath>
 
