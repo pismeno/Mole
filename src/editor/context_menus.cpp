@@ -1,5 +1,6 @@
 #include "editor/context_menus.hpp"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -14,6 +15,7 @@
 #include "editor/scene_context.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
+#include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -52,12 +54,23 @@ Result<void> render_node_menu(ActionRegistry& action_registry, const ActionConte
 }
 
 Result<void> render_asset_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_SCENE_OPEN, action_context));
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_OPEN, action_context));
-  ImGui::Separator();
+  switch (action_context.asset.type) {
+    case EAssetType::Scene:
+      MOLE_TRY(render_action_menu_item(action_registry, ASSET_SCENE_OPEN, action_context));
+    case EAssetType::Unkown:
+      break;
+    default:
+      break;
+  }
 
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_RENAME, action_context));
-  MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_DELETE, action_context));
+  if (!action_context.asset_path.empty()) {
+    MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_OPEN, action_context));
+    ImGui::Separator();
+  
+    MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_RENAME, action_context));
+    MOLE_TRY(render_action_menu_item(action_registry, ASSET_FILE_DELETE, action_context));
+  }
+  
   return mole::ok();
 }
 

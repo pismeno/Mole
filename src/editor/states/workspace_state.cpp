@@ -134,11 +134,6 @@ std::unique_ptr<IEditorState> WorkspaceState::take_next_state() { return nullptr
 Result<void> WorkspaceState::render() {
   auto dockspace_id = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
 
-  // TODO temporary debug keys for testing scene switching, remove once there is a UI trigger
-  if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) request_scene_load("scene.scene.json");
-  if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) request_scene_load("scene2.scene.json");
-  if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) request_scene_load("missing.scene.json"); // failure path, keeps the current scene
-
   // Shortcuts only queue actions; they run between frames, so the panels below still draw the scene unchanged
   auto r_shortcuts = scene_session->handle_shortcuts();
   if (!r_shortcuts) {

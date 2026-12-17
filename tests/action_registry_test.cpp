@@ -20,6 +20,7 @@
 #include "editor/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
+#include "editor/iscene_switcher.hpp"
 #include "editor/iworkspace_dialogs.hpp"
 #include "editor/node_operations.hpp"
 #include "editor/project_assets.hpp"
@@ -112,6 +113,16 @@ public:
   std::vector<std::string> rename_requests;
 };
 
+/** @brief Records the scenes it is asked to load instead of switching. */
+class FakeSceneSwitcher : public ISceneSwitcher {
+public:
+  void request_scene_load(std::string path) override {
+    load_requests.push_back(std::move(path));
+  }
+
+  std::vector<std::string> load_requests;
+};
+
 /** @brief Counts error records. */
 class ErrorCountSink : public ILogSink {
 public:
@@ -140,7 +151,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_OPEN, ASSET_RENAME, ASSET_DELETE}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_DELETE, SCENE_SAVE, ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE, ASSET_SCENE_OPEN}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -276,6 +287,48 @@ TEST_CASE("ActionRegistry: a disabled action is not queued") {
   CHECK(!f.history.can_undo());
 }
 
+TEST_CASE("ActionRegistry: asset.scene.open") {
+  Fixture f;
+  int error_count = 0;
+  f.logger.add_sink(std::make_unique<ErrorCountSink>(&error_count));
+  FakeSceneSwitcher switcher;
+
+  // Like the asset browser's row for a file cooked into one scene asset
+  auto make_action_context = [&](std::string_view asset_path, EAssetType type) {
+    ActionContext context = f.make_action_context();
+    context.scene_switcher = &switcher;
+    context.asset_path = asset_path;
+    context.asset = AssetRef{
+      .uuid = UUID{},
+      .type = type
+    };
+    return context;
+  };
+
+  SUBCASE("requests the scene load once the queue runs") {
+    std::string path = "level.scene.json";
+    REQUIRE(f.registry->queue_action(ASSET_SCENE_OPEN, make_action_context(path, EAssetType::Scene)).is_ok());
+    // The registry copies the target at queue time
+    path = "overwritten.scene.json";
+    CHECK(switcher.load_requests.empty());
+
+    f.registry->run_queued_actions();
+    REQUIRE(switcher.load_requests.size() == 1);
+    CHECK(switcher.load_requests[0] == "level.scene.json");
+    CHECK(error_count == 0);
+  }
+
+  SUBCASE("is disabled for other asset types, without a path, and without a scene switcher") {
+    CHECK(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("level.scene.json", EAssetType::Scene)));
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("a.txt", EAssetType::Unkown)));
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("", EAssetType::Scene)));
+
+    ActionContext context = make_action_context("level.scene.json", EAssetType::Scene);
+    context.scene_switcher = nullptr;
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, context));
+  }
+}
+
 TEST_CASE("ActionRegistry: asset actions") {
   auto r_fs = IFileSystem::create();
   REQUIRE(r_fs.is_ok());
@@ -330,7 +383,7 @@ TEST_CASE("ActionRegistry: asset actions") {
   };
 
   SUBCASE("opens the real path once the queue runs") {
-    REQUIRE(registry->queue_action(ASSET_OPEN, make_action_context("a.txt")).is_ok());
+    REQUIRE(registry->queue_action(ASSET_FILE_OPEN, make_action_context("a.txt")).is_ok());
     CHECK(shell.opened.empty());
 
     registry->run_queued_actions();
@@ -341,21 +394,21 @@ TEST_CASE("ActionRegistry: asset actions") {
   }
 
   SUBCASE("is disabled without a target") {
-    for (std::string_view id : {ASSET_OPEN, ASSET_RENAME, ASSET_DELETE}) {
+    for (std::string_view id : {ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE}) {
       CAPTURE(id);
       CHECK(!registry->is_action_enabled(id, make_action_context("")));
     }
   }
 
   SUBCASE("an escaping path logs a failure and opens nothing") {
-    REQUIRE(registry->queue_action(ASSET_OPEN, make_action_context("../x")).is_ok());
+    REQUIRE(registry->queue_action(ASSET_FILE_OPEN, make_action_context("../x")).is_ok());
     registry->run_queued_actions();
     CHECK(shell.opened.empty());
     CHECK(error_count == 1);
   }
 
-  SUBCASE("asset.rename requests the rename dialog once the queue runs") {
-    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context("a.txt")).is_ok());
+  SUBCASE("asset_file.rename requests the rename dialog once the queue runs") {
+    REQUIRE(registry->queue_action(ASSET_FILE_RENAME, make_action_context("a.txt")).is_ok());
     CHECK(dialogs.rename_requests.empty());
 
     registry->run_queued_actions();
@@ -367,9 +420,9 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK(error_count == 0);
   }
 
-  SUBCASE("asset.rename copies the target at queue time") {
+  SUBCASE("asset_file.rename copies the target at queue time") {
     std::string path = "a.txt";
-    REQUIRE(registry->queue_action(ASSET_RENAME, make_action_context(path)).is_ok());
+    REQUIRE(registry->queue_action(ASSET_FILE_RENAME, make_action_context(path)).is_ok());
     path = "overwritten.txt";
 
     registry->run_queued_actions();
@@ -377,10 +430,10 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK(dialogs.rename_requests[0] == "a.txt");
   }
 
-  SUBCASE("asset.delete deletes once the queue runs") {
+  SUBCASE("asset_file.delete deletes once the queue runs") {
     REQUIRE(assets.rebuild_asset_tree().is_ok());
     REQUIRE(assets.get_tree().find_file("a.txt") != AssetTree::INVALID_INDEX);
-    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("a.txt")).is_ok());
+    REQUIRE(registry->queue_action(ASSET_FILE_DELETE, make_action_context("a.txt")).is_ok());
     CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
 
     registry->run_queued_actions();
@@ -390,8 +443,8 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK(asset_history.can_undo());
   }
 
-  SUBCASE("asset.delete of a missing file logs a failure and records nothing") {
-    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("missing.txt")).is_ok());
+  SUBCASE("asset_file.delete of a missing file logs a failure and records nothing") {
+    REQUIRE(registry->queue_action(ASSET_FILE_DELETE, make_action_context("missing.txt")).is_ok());
     registry->run_queued_actions();
     CHECK(error_count == 1);
     CHECK_FALSE(asset_history.can_undo());
@@ -400,19 +453,19 @@ TEST_CASE("ActionRegistry: asset actions") {
   SUBCASE("delete is disabled without an asset history, rename without the workspace dialogs") {
     ActionContext context = make_action_context("a.txt");
     context.asset_history = nullptr;
-    CHECK(registry->is_action_enabled(ASSET_OPEN, context));
-    CHECK(registry->is_action_enabled(ASSET_RENAME, context));
-    CHECK_FALSE(registry->is_action_enabled(ASSET_DELETE, context));
+    CHECK(registry->is_action_enabled(ASSET_FILE_OPEN, context));
+    CHECK(registry->is_action_enabled(ASSET_FILE_RENAME, context));
+    CHECK_FALSE(registry->is_action_enabled(ASSET_FILE_DELETE, context));
 
     context.workspace_dialogs = nullptr;
-    CHECK(registry->is_action_enabled(ASSET_OPEN, context));
-    CHECK_FALSE(registry->is_action_enabled(ASSET_RENAME, context));
+    CHECK(registry->is_action_enabled(ASSET_FILE_OPEN, context));
+    CHECK_FALSE(registry->is_action_enabled(ASSET_FILE_RENAME, context));
   }
 
   SUBCASE("edit.undo and edit.redo reverse rename and delete in edit order") {
     // Pushed directly, the way the rename dialog does on confirm
     REQUIRE(asset_history.push(std::make_unique<RenameAssetCommand>(&assets, "a.txt", "b.txt")).is_ok());
-    REQUIRE(registry->queue_action(ASSET_DELETE, make_action_context("b.txt")).is_ok());
+    REQUIRE(registry->queue_action(ASSET_FILE_DELETE, make_action_context("b.txt")).is_ok());
     registry->run_queued_actions();
     REQUIRE_FALSE(std::filesystem::exists(temp_dir / "assets" / "b.txt"));
 
