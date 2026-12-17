@@ -12,7 +12,7 @@ namespace mole {
 class ActionRegistry;
 class CommandHistory;
 class ISceneSwitcher;
-class IWorkspaceDialogs;
+class IWorkspaceModals;
 class ProjectAssets;
 struct ActionContext;
 struct AssetRef;
@@ -21,12 +21,12 @@ struct EditorContext;
 
 /**
  * @brief Shows the project's source files as a folder tree with their cooked assets. Cooked assets can be dragged into
- * asset fields, and files and folders have a context menu of asset actions. Rename requests the rename dialog, which
+ * asset fields, and files and folders have a context menu of asset actions. Rename requests the rename modal, which
  * asks for the new name; rename and delete are recorded in the asset undo history.
  */
 class AssetBrowserPanel : public IEditorPanel {
 public:
-  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceDialogs* workspace_dialogs, ISceneSwitcher* scene_switcher);
+  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceModals* workspace_modals, ISceneSwitcher* scene_switcher);
   ~AssetBrowserPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
@@ -54,7 +54,7 @@ private:
 
   ProjectAssets* project_assets;
   CommandHistory* asset_history;
-  IWorkspaceDialogs* workspace_dialogs;
+  IWorkspaceModals* workspace_modals;
   ISceneSwitcher* scene_switcher;
 
   const EditorContext* editor_context;

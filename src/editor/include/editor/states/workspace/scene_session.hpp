@@ -15,7 +15,7 @@ class ActionRegistry;
 class CommandHistory;
 class CommandTimeline;
 class IEditorPanel;
-class ImGuiSceneDialogs;
+class ImGuiSceneModals;
 class NodeOperations;
 class SceneDocument;
 class SceneSelection;
@@ -43,8 +43,8 @@ public:
   /** @brief Panels that show or edit this scene, destroyed together with it. */
   [[nodiscard]] std::span<const std::unique_ptr<IEditorPanel>> get_panels() const;
 
-  /** @brief Draws this scene's modal dialogs; call once per frame after all panels. */
-  Result<void> render_dialogs();
+  /** @brief Draws this scene's modals; call once per frame after all panels. */
+  Result<void> render_modals();
 
 private:
   explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history);
@@ -56,7 +56,7 @@ private:
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder;
   std::unique_ptr<CommandHistory> command_history;
   std::unique_ptr<NodeOperations> node_operations;
-  std::unique_ptr<ImGuiSceneDialogs> scene_dialogs;
+  std::unique_ptr<ImGuiSceneModals> scene_modals;
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
 

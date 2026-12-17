@@ -1,4 +1,4 @@
-#include "editor/states/workspace/im_gui_workspace_dialogs.hpp"
+#include "editor/states/workspace/im_gui_workspace_modals.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -24,7 +24,7 @@ namespace {
 
 constexpr const char* RENAME_POPUP = "Rename Asset";
 constexpr const char* CONFIRMATION_POPUP = "Confirmation";
-constexpr float DIALOG_INPUT_WIDTH = 300.0f;
+constexpr float MODAL_INPUT_WIDTH = 300.0f;
 constexpr float EXTENSION_INPUT_WIDTH = 100.0f;
 
 /** @brief Last element of a '/'-separated asset path. */
@@ -63,27 +63,27 @@ void fill_buffer(std::span<char> buffer, std::string_view text) {
 
 } // anonymous
 
-ImGuiWorkspaceDialogs::ImGuiWorkspaceDialogs(ProjectAssets* project_assets, CommandHistory* asset_history) :
+ImGuiWorkspaceModals::ImGuiWorkspaceModals(ProjectAssets* project_assets, CommandHistory* asset_history) :
   project_assets(project_assets),
   asset_history(asset_history) {}
 
-void ImGuiWorkspaceDialogs::request_rename_asset(std::string path) {
+void ImGuiWorkspaceModals::request_rename_asset(std::string path) {
   requested_rename = std::move(path);
 }
 
-void ImGuiWorkspaceDialogs::request_confirmation(std::string what, std::function<Result<void> ()> on_confirm) {
+void ImGuiWorkspaceModals::request_confirmation(std::string what, std::function<Result<void> ()> on_confirm) {
   requested_confirmation = {
     .what = what,
     .on_confirm = std::move(on_confirm)
   };
 }
 
-Result<void> ImGuiWorkspaceDialogs::render() {
+Result<void> ImGuiWorkspaceModals::render() {
   // OpenPopup and BeginPopupModal are both called here, so they always share the same ID stack
   if (requested_rename) {
     rename_target = std::move(*requested_rename);
     requested_rename.reset();
-    MOLE_TRY_ASSIGN(const std::filesystem::path real_path, project_assets->get_real_path(rename_target), "opening the rename dialog for {}", rename_target);
+    MOLE_TRY_ASSIGN(const std::filesystem::path real_path, project_assets->get_real_path(rename_target), "opening the rename modal for {}", rename_target);
     // An entry that can't be checked is treated as a file; the rename itself reports the real failure
     std::error_code error;
     rename_target_is_folder = std::filesystem::is_directory(real_path, error);
@@ -109,12 +109,12 @@ Result<void> ImGuiWorkspaceDialogs::render() {
   return mole::ok();
 }
 
-Result<void> ImGuiWorkspaceDialogs::render_rename_modal() {
+Result<void> ImGuiWorkspaceModals::render_rename_modal() {
   if (ImGuiPopupModalScope modal{RENAME_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
     ImGui::Text("Rename '%s' to:", rename_target.c_str());
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     constexpr ImGuiInputTextFlags input_flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll;
-    ImGui::SetNextItemWidth(DIALOG_INPUT_WIDTH);
+    ImGui::SetNextItemWidth(MODAL_INPUT_WIDTH);
     bool submitted = ImGui::InputText("##new_name", rename_buffer.data(), rename_buffer.size(), input_flags);
     if (!rename_target_is_folder) {
       ImGui::SameLine();
@@ -151,12 +151,12 @@ Result<void> ImGuiWorkspaceDialogs::render_rename_modal() {
   return mole::ok();
 }
 
-Result<void> ImGuiWorkspaceDialogs::push_rename(const std::string& target, const std::string& new_name) {
+Result<void> ImGuiWorkspaceModals::push_rename(const std::string& target, const std::string& new_name) {
   MOLE_TRY(asset_history->push(std::make_unique<RenameAssetCommand>(project_assets, target, new_name)), "renaming {} to {}", target, new_name);
   return mole::ok();
 }
 
-Result<void> ImGuiWorkspaceDialogs::render_confirmation_modal() {
+Result<void> ImGuiWorkspaceModals::render_confirmation_modal() {
   if (ImGuiPopupModalScope modal{CONFIRMATION_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
     ImGui::TextUnformatted(confirmation.what.c_str());
     const bool confirmed = ImGui::Button("I'm sure");

@@ -11,7 +11,7 @@
 #include "editor/states/workspace/commands/delete_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
-#include "editor/states/workspace/iworkspace_dialogs.hpp"
+#include "editor/states/workspace/iworkspace_modals.hpp"
 #include "editor/states/workspace/project_assets.hpp"
 #include "editor/states/workspace/iscene_switcher.hpp"
 #include "resources/asset_types.hpp"
@@ -30,9 +30,9 @@ bool is_undoable_target_valid(const ActionContext& context) {
   return context.asset_history && is_target_path_valid(context);
 }
 
-/** @brief Rename asks for the new name in a dialog first, which then records the rename itself. */
+/** @brief Rename asks for the new name in a modal first, which then records the rename itself. */
 bool can_request_rename(const ActionContext& context) {
-  return context.workspace_dialogs && is_target_path_valid(context);
+  return context.workspace_modals && is_target_path_valid(context);
 }
 
 bool can_open_scene(const ActionContext& context) {
@@ -48,7 +48,7 @@ Result<void> open_asset_file(const ActionContext& context) {
 }
 
 Result<void> rename_asset_file(const ActionContext& context) {
-  context.workspace_dialogs->request_rename_asset(std::string(context.asset_path));
+  context.workspace_modals->request_rename_asset(std::string(context.asset_path));
   return mole::ok();
 }
 

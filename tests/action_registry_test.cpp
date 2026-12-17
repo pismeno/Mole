@@ -20,9 +20,9 @@
 #include "editor/states/workspace/commands/rename_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
-#include "editor/states/workspace/iscene_dialogs.hpp"
+#include "editor/states/workspace/iscene_modals.hpp"
 #include "editor/states/workspace/iscene_switcher.hpp"
-#include "editor/states/workspace/iworkspace_dialogs.hpp"
+#include "editor/states/workspace/iworkspace_modals.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/project_assets.hpp"
 #include "editor/states/workspace/scene_context.hpp"
@@ -45,7 +45,7 @@ using namespace mole;
 namespace {
 
 /** @brief Records the add node requests instead of showing the type picker. */
-class FakeSceneDialogs : public ISceneDialogs {
+class FakeSceneModals : public ISceneModals {
 public:
   void request_add_node(NodeID parent_id) override {
     add_node_requests.push_back(parent_id);
@@ -80,7 +80,7 @@ struct Fixture {
   SceneSelection selection;
   CommandTimeline timeline;
   CommandHistory history{&timeline};
-  FakeSceneDialogs scene_dialogs;
+  FakeSceneModals scene_modals;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
   std::unique_ptr<ManagerReflectorBinder<JsonWriteReflector>> write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
   SceneContext context{
@@ -88,7 +88,7 @@ struct Fixture {
     .selection = &selection,
     .command_history = &history,
     .node_operations = nullptr,
-    .scene_dialogs = &scene_dialogs,
+    .scene_modals = &scene_modals,
     .read_binder = read_binder.get(),
     .write_binder = write_binder.get()
   };
@@ -116,8 +116,8 @@ public:
   std::vector<std::filesystem::path> revealed;
 };
 
-/** @brief Records the dialogs it is asked to open instead of showing them. */
-class FakeWorkspaceDialogs : public IWorkspaceDialogs {
+/** @brief Records the modals it is asked to open instead of showing them. */
+class FakeWorkspaceModals : public IWorkspaceModals {
 public:
   void request_rename_asset(std::string path) override {
     rename_requests.push_back(std::move(path));
@@ -237,12 +237,12 @@ TEST_CASE("ActionRegistry: node.add") {
     ActionContext action_context = f.make_action_context(NodeID::INVALID);
     CHECK(f.registry->is_action_enabled(NODE_ADD, action_context));
     REQUIRE(f.registry->queue_action(NODE_ADD, action_context).is_ok());
-    CHECK(f.scene_dialogs.add_node_requests.empty());
+    CHECK(f.scene_modals.add_node_requests.empty());
 
     f.registry->run_queued_actions();
-    REQUIRE(f.scene_dialogs.add_node_requests.size() == 1);
-    CHECK(f.scene_dialogs.add_node_requests[0] == NodeID::INVALID);
-    // Nothing is created until the dialog commits
+    REQUIRE(f.scene_modals.add_node_requests.size() == 1);
+    CHECK(f.scene_modals.add_node_requests[0] == NodeID::INVALID);
+    // Nothing is created until the modal commits
     CHECK(!f.history.can_undo());
   }
 
@@ -250,24 +250,24 @@ TEST_CASE("ActionRegistry: node.add") {
     NodeID parent = f.scene.create_node(NodeID::INVALID, "node");
     REQUIRE(f.registry->queue_action(NODE_ADD, f.make_action_context(parent)).is_ok());
     f.registry->run_queued_actions();
-    REQUIRE(f.scene_dialogs.add_node_requests.size() == 1);
-    CHECK(f.scene_dialogs.add_node_requests[0] == parent);
+    REQUIRE(f.scene_modals.add_node_requests.size() == 1);
+    CHECK(f.scene_modals.add_node_requests[0] == parent);
   }
 
-  SUBCASE("is disabled for a destroyed node and without scene dialogs") {
+  SUBCASE("is disabled for a destroyed node and without scene modals") {
     NodeID node = f.scene.create_node(NodeID::INVALID, "node");
     f.scene.destroy_node(node);
     ActionContext stale_context = f.make_action_context(node);
     CHECK(!f.registry->is_action_enabled(NODE_ADD, stale_context));
     REQUIRE(f.registry->queue_action(NODE_ADD, stale_context).is_ok());
 
-    f.context.scene_dialogs = nullptr;
+    f.context.scene_modals = nullptr;
     ActionContext root_context = f.make_action_context(NodeID::INVALID);
     CHECK(!f.registry->is_action_enabled(NODE_ADD, root_context));
     REQUIRE(f.registry->queue_action(NODE_ADD, root_context).is_ok());
 
     f.registry->run_queued_actions();
-    CHECK(f.scene_dialogs.add_node_requests.empty());
+    CHECK(f.scene_modals.add_node_requests.empty());
   }
 }
 
@@ -425,18 +425,18 @@ TEST_CASE("ActionRegistry: asset actions") {
   ProjectAssets assets(editor_context);
   CommandTimeline timeline;
   CommandHistory asset_history(&timeline);
-  FakeWorkspaceDialogs dialogs;
+  FakeWorkspaceModals modals;
   auto r_registry = ActionRegistry::create(editor_context);
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  // Like the asset browser: an asset history and the workspace dialogs, but no scene and no timeline
+  // Like the asset browser: an asset history and the workspace modals, but no scene and no timeline
   auto make_action_context = [&](std::string_view asset_path) {
     return ActionContext{
       .editor_context = editor_context,
       .project_assets = &assets,
       .asset_history = &asset_history,
-      .workspace_dialogs = &dialogs,
+      .workspace_modals = &modals,
       .asset_path = asset_path
     };
   };
@@ -466,14 +466,14 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK(error_count == 1);
   }
 
-  SUBCASE("asset_file.rename requests the rename dialog once the queue runs") {
+  SUBCASE("asset_file.rename requests the rename modal once the queue runs") {
     REQUIRE(registry->queue_action(ASSET_FILE_RENAME, make_action_context("a.txt")).is_ok());
-    CHECK(dialogs.rename_requests.empty());
+    CHECK(modals.rename_requests.empty());
 
     registry->run_queued_actions();
-    REQUIRE(dialogs.rename_requests.size() == 1);
-    CHECK(dialogs.rename_requests[0] == "a.txt");
-    // The dialog renames on confirm; the request itself changes and records nothing
+    REQUIRE(modals.rename_requests.size() == 1);
+    CHECK(modals.rename_requests[0] == "a.txt");
+    // The modal renames on confirm; the request itself changes and records nothing
     CHECK(std::filesystem::exists(temp_dir / "assets" / "a.txt"));
     CHECK_FALSE(asset_history.can_undo());
     CHECK(error_count == 0);
@@ -485,8 +485,8 @@ TEST_CASE("ActionRegistry: asset actions") {
     path = "overwritten.txt";
 
     registry->run_queued_actions();
-    REQUIRE(dialogs.rename_requests.size() == 1);
-    CHECK(dialogs.rename_requests[0] == "a.txt");
+    REQUIRE(modals.rename_requests.size() == 1);
+    CHECK(modals.rename_requests[0] == "a.txt");
   }
 
   SUBCASE("asset_file.delete deletes once the queue runs") {
@@ -509,20 +509,20 @@ TEST_CASE("ActionRegistry: asset actions") {
     CHECK_FALSE(asset_history.can_undo());
   }
 
-  SUBCASE("delete is disabled without an asset history, rename without the workspace dialogs") {
+  SUBCASE("delete is disabled without an asset history, rename without the workspace modals") {
     ActionContext context = make_action_context("a.txt");
     context.asset_history = nullptr;
     CHECK(registry->is_action_enabled(ASSET_FILE_OPEN, context));
     CHECK(registry->is_action_enabled(ASSET_FILE_RENAME, context));
     CHECK_FALSE(registry->is_action_enabled(ASSET_FILE_DELETE, context));
 
-    context.workspace_dialogs = nullptr;
+    context.workspace_modals = nullptr;
     CHECK(registry->is_action_enabled(ASSET_FILE_OPEN, context));
     CHECK_FALSE(registry->is_action_enabled(ASSET_FILE_RENAME, context));
   }
 
   SUBCASE("edit.undo and edit.redo reverse rename and delete in edit order") {
-    // Pushed directly, the way the rename dialog does on confirm
+    // Pushed directly, the way the rename modal does on confirm
     REQUIRE(asset_history.push(std::make_unique<RenameAssetCommand>(&assets, "a.txt", "b.txt")).is_ok());
     REQUIRE(registry->queue_action(ASSET_FILE_DELETE, make_action_context("b.txt")).is_ok());
     registry->run_queued_actions();

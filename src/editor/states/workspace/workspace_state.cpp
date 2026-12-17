@@ -13,7 +13,7 @@
 
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/command_timeline.hpp"
-#include "editor/states/workspace/im_gui_workspace_dialogs.hpp"
+#include "editor/states/workspace/im_gui_workspace_modals.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/states/workspace/ieditor_panel.hpp"
 #include "editor/states/workspace/panels/asset_browser_panel.hpp"
@@ -52,7 +52,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   state->project_assets = std::make_unique<ProjectAssets>(context);
   state->command_timeline = std::make_unique<CommandTimeline>();
   state->asset_history = std::make_unique<CommandHistory>(state->command_timeline.get());
-  state->workspace_dialogs = std::make_unique<ImGuiWorkspaceDialogs>(state->project_assets.get(), state->asset_history.get());
+  state->workspace_modals = std::make_unique<ImGuiWorkspaceModals>(state->project_assets.get(), state->asset_history.get());
 
   IFileSystem* file_system = context.os_context->file_system;
 
@@ -90,7 +90,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
 }
 
 Result<void> WorkspaceState::create_panels() {
-  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get(), workspace_dialogs.get(), this));
+  panels.push_back(std::make_unique<AssetBrowserPanel>(*context, project_assets.get(), asset_history.get(), workspace_modals.get(), this));
   panels.push_back(std::make_unique<LogsPanel>(*context));
 
   return mole::ok();
@@ -143,15 +143,15 @@ Result<void> WorkspaceState::render() {
   render_panels(scene_session->get_panels(), dockspace_id);
   render_panels(panels, dockspace_id);
 
-  auto r_scene_dialogs = scene_session->render_dialogs();
-  if (!r_scene_dialogs) {
-    logger->error(r_scene_dialogs.failure(), "Failed to render scene dialogs");
+  auto r_scene_modals = scene_session->render_modals();
+  if (!r_scene_modals) {
+    logger->error(r_scene_modals.failure(), "Failed to render scene modals");
   }
 
-  // Must come last: confirming the rename dialog rebuilds the asset tree right away, and nothing later in the frame reads it
-  auto r_dialogs = workspace_dialogs->render();
-  if (!r_dialogs) {
-    logger->error(r_dialogs.failure(), "Failed to render workspace dialogs");
+  // Must come last: confirming the rename modal rebuilds the asset tree right away, and nothing later in the frame reads it
+  auto r_workspace_modals = workspace_modals->render();
+  if (!r_workspace_modals) {
+    logger->error(r_workspace_modals.failure(), "Failed to render workspace modals");
   }
 
   return mole::ok();

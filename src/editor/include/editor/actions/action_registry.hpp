@@ -18,7 +18,7 @@ namespace mole {
 class CommandHistory;
 class CommandTimeline;
 class ISceneSwitcher;
-class IWorkspaceDialogs;
+class IWorkspaceModals;
 class Logger;
 class ProjectAssets;
 struct EditorContext;
@@ -65,7 +65,7 @@ private:
     const SceneContext* scene_context;
     CommandTimeline* command_timeline;
     CommandHistory* asset_history;
-    IWorkspaceDialogs* workspace_dialogs;
+    IWorkspaceModals* workspace_modals;
     ISceneSwitcher* scene_switcher;
   };
 

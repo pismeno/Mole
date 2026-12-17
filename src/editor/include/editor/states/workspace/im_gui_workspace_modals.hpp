@@ -1,6 +1,6 @@
 #pragma once
 
-#include "editor/states/workspace/iworkspace_dialogs.hpp"
+#include "editor/states/workspace/iworkspace_modals.hpp"
 
 #include <array>
 #include <functional>
@@ -15,19 +15,19 @@ class CommandHistory;
 class ProjectAssets;
 
 /**
- * @brief ImGui implementation of the workspace dialogs, owned by WorkspaceState. Each dialog is opened by render() in
+ * @brief ImGui implementation of the workspace modals, owned by WorkspaceState. Each modal is opened by render() in
  * the frame after its request, and its confirm button pushes the edit onto the matching undo history.
  */
-class ImGuiWorkspaceDialogs : public IWorkspaceDialogs {
+class ImGuiWorkspaceModals : public IWorkspaceModals {
 public:
-  explicit ImGuiWorkspaceDialogs(ProjectAssets* project_assets, CommandHistory* asset_history);
+  explicit ImGuiWorkspaceModals(ProjectAssets* project_assets, CommandHistory* asset_history);
 
   void request_rename_asset(std::string path) override;
   void request_confirmation(std::string what, std::function<Result<void>()> on_confirm) override;
 
   /**
-   * @brief Opens the requested dialog, then draws the open one. Call once per frame at window level, after all panels:
-   * a confirmed dialog commits its edit right away.
+   * @brief Opens the requested modal, then draws the open one. Call once per frame at window level, after all panels:
+   * a confirmed modal commits its edit right away.
    */
   Result<void> render();
 private:
@@ -38,7 +38,7 @@ private:
 
   /** @brief Rename target requested since the last render(), opened by it. */
   std::optional<std::string> requested_rename;
-  /** @brief File or folder the rename dialog acts on, relative to project://assets/. */
+  /** @brief File or folder the rename modal acts on, relative to project://assets/. */
   std::string rename_target;
   /** @brief Whole extension of rename_target (".scene.json"); empty for folders and files without one. */
   std::string rename_extension;

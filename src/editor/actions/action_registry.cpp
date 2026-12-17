@@ -70,7 +70,7 @@ Result<void> ActionRegistry::queue_action(std::string_view id, const ActionConte
     .scene_context = context.scene_context,
     .command_timeline = context.command_timeline,
     .asset_history = context.asset_history,
-    .workspace_dialogs = context.workspace_dialogs,
+    .workspace_modals = context.workspace_modals,
     .scene_switcher = context.scene_switcher
   });
   return mole::ok();
@@ -86,7 +86,7 @@ void ActionRegistry::run_queued_actions() {
       .scene_context = entry.scene_context,
       .command_timeline = entry.command_timeline,
       .asset_history = entry.asset_history,
-      .workspace_dialogs = entry.workspace_dialogs,
+      .workspace_modals = entry.workspace_modals,
       .scene_switcher = entry.scene_switcher,
       .node = entry.node,
       .asset_path = entry.asset_path,

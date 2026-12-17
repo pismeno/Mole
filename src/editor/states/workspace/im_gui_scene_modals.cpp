@@ -1,4 +1,4 @@
-#include "editor/states/workspace/im_gui_scene_dialogs.hpp"
+#include "editor/states/workspace/im_gui_scene_modals.hpp"
 
 #include <cfloat>
 #include <string>
@@ -24,15 +24,15 @@ constexpr float ADD_NODE_PADDING_Y = 16.0f;
 
 } // anonymous
 
-ImGuiSceneDialogs::ImGuiSceneDialogs(const SceneContext& scene_context) :
+ImGuiSceneModals::ImGuiSceneModals(const SceneContext& scene_context) :
   scene(scene_context.scene),
   node_operations(scene_context.node_operations) {}
 
-void ImGuiSceneDialogs::request_add_node(NodeID parent_id) {
+void ImGuiSceneModals::request_add_node(NodeID parent_id) {
   requested_add_node = parent_id;
 }
 
-Result<void> ImGuiSceneDialogs::render() {
+Result<void> ImGuiSceneModals::render() {
   // OpenPopup and BeginPopupModal are both called here, so they always share the same ID stack
   if (requested_add_node) {
     add_node_parent = *requested_add_node;
@@ -45,12 +45,12 @@ Result<void> ImGuiSceneDialogs::render() {
   return mole::ok();
 }
 
-Result<void> ImGuiSceneDialogs::render_add_node_modal() {
+Result<void> ImGuiSceneModals::render_add_node_modal() {
   // Both apply to the next Begin, which is the modal's
   ImGui::SetNextWindowSizeConstraints(ImVec2(ADD_NODE_MIN_WIDTH, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
   ImGuiStyleVarScope padding{ImGuiStyleVar_WindowPadding, ADD_NODE_PADDING_X, ADD_NODE_PADDING_Y};
   if (ImGuiPopupModalScope modal{ADD_NODE_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
-    // Documented normal path: the parent was undone or deleted while the dialog was open, so there is nothing to add to
+    // Documented normal path: the parent was undone or deleted while the modal was open, so there is nothing to add to
     if (add_node_parent.is_valid() && !scene->is_node_valid(add_node_parent)) {
       ImGui::CloseCurrentPopup();
       return mole::ok();

@@ -4,7 +4,7 @@
 #include <span>
 
 #include "editor/actions/action.hpp"
-#include "editor/states/workspace/iscene_dialogs.hpp"
+#include "editor/states/workspace/iscene_modals.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/scene_context.hpp"
 #include "node_system/scene.hpp"
@@ -20,12 +20,12 @@ bool is_target_valid(const ActionContext& context) {
 
 /** @brief NodeID::INVALID is a valid target here: it means the scene root. */
 bool can_add_node(const ActionContext& context) {
-  // scene_dialogs is only absent in contexts built without dialogs
-  return context.scene_context && context.scene_context->scene_dialogs && (!context.node.is_valid() || context.scene_context->scene->is_node_valid(context.node));
+  // scene_modals is only absent in contexts built without modals
+  return context.scene_context && context.scene_context->scene_modals && (!context.node.is_valid() || context.scene_context->scene->is_node_valid(context.node));
 }
 
 Result<void> add_node(const ActionContext& context) {
-  context.scene_context->scene_dialogs->request_add_node(context.node);
+  context.scene_context->scene_modals->request_add_node(context.node);
   return mole::ok();
 }
 

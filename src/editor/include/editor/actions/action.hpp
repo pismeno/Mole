@@ -11,7 +11,7 @@ namespace mole {
 class CommandHistory;
 class CommandTimeline;
 class ISceneSwitcher;
-class IWorkspaceDialogs;
+class IWorkspaceModals;
 class ProjectAssets;
 struct EditorContext;
 struct SceneContext;
@@ -31,8 +31,8 @@ struct ActionContext {
   CommandTimeline* command_timeline = nullptr;
   /** @brief Undo history of asset file operations, nullptr for callers without them. Asset rename/delete check it in enabled. */
   CommandHistory* asset_history = nullptr;
-  /** @brief Modal workspace dialogs, nullptr for callers without them. Dialog actions (asset.rename) check it in enabled. */
-  IWorkspaceDialogs* workspace_dialogs = nullptr;
+  /** @brief Workspace modals, nullptr for callers without them. Actions that open a modal (asset.rename) check it in enabled. */
+  IWorkspaceModals* workspace_modals = nullptr;
   /** @brief Switches the open scene, nullptr for callers that can't. Scene open actions check it in enabled. */
   ISceneSwitcher* scene_switcher = nullptr;
   /** @brief Node the action acts on, NodeID::INVALID if none. */
