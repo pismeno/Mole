@@ -12,6 +12,7 @@
 
 #include <imgui.h>
 
+#include "editor/im_gui_modals.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/commands/rename_asset_command.hpp"
@@ -110,7 +111,9 @@ Result<void> ImGuiWorkspaceModals::render() {
 }
 
 Result<void> ImGuiWorkspaceModals::render_rename_modal() {
-  if (ImGuiPopupModalScope modal{RENAME_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
+  center_next_modal();
+  if (ImGuiPopupModalScope modal{RENAME_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove}) {
+    close_modal_on_outside_click();
     ImGui::Text("Rename '%s' to:", rename_target.c_str());
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     constexpr ImGuiInputTextFlags input_flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll;
@@ -157,7 +160,9 @@ Result<void> ImGuiWorkspaceModals::push_rename(const std::string& target, const 
 }
 
 Result<void> ImGuiWorkspaceModals::render_confirmation_modal() {
-  if (ImGuiPopupModalScope modal{CONFIRMATION_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
+  center_next_modal();
+  if (ImGuiPopupModalScope modal{CONFIRMATION_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove}) {
+    close_modal_on_outside_click();
     ImGui::TextUnformatted(confirmation.what.c_str());
     const bool confirmed = ImGui::Button("I'm sure");
     ImGui::SameLine();

@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include "editor/im_gui_modals.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/scene_context.hpp"
@@ -46,10 +47,12 @@ Result<void> ImGuiSceneModals::render() {
 }
 
 Result<void> ImGuiSceneModals::render_add_node_modal() {
-  // Both apply to the next Begin, which is the modal's
+  // These apply to the next Begin, which is the modal's
+  center_next_modal();
   ImGui::SetNextWindowSizeConstraints(ImVec2(ADD_NODE_MIN_WIDTH, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
   ImGuiStyleVarScope padding{ImGuiStyleVar_WindowPadding, ADD_NODE_PADDING_X, ADD_NODE_PADDING_Y};
-  if (ImGuiPopupModalScope modal{ADD_NODE_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize}) {
+  if (ImGuiPopupModalScope modal{ADD_NODE_POPUP, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove}) {
+    close_modal_on_outside_click();
     // Documented normal path: the parent was undone or deleted while the modal was open, so there is nothing to add to
     if (add_node_parent.is_valid() && !scene->is_node_valid(add_node_parent)) {
       ImGui::CloseCurrentPopup();

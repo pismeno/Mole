@@ -46,6 +46,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/node_operations.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_scopes.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_modals.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/asset_type_name.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/context_menus.hpp
@@ -111,6 +112,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/asset_type_name.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_scopes.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_modals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/edit_node_manager_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/reparent_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/destroy_node_command.cpp
