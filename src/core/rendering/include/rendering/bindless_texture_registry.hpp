@@ -11,7 +11,14 @@
 namespace mole {
 
 class BindlessTextureRegistry {
- public:
+public:
+  /**
+   * @brief Bindless slot reserved for the default texture (ImageAsset::FALLBACK), which the renderer uploads once and
+   * never frees. A packed material starts zeroed, so a texture slot the material doesn't set reads this index.
+   * get_index never hands it out.
+   */
+  static constexpr uint32_t DEFAULT_TEXTURE_INDEX = 0;
+
   explicit BindlessTextureRegistry() = default;
   ~BindlessTextureRegistry() = default;
 
@@ -22,7 +29,7 @@ class BindlessTextureRegistry {
   uint32_t get_index(const AssetHandle<ImageAsset>& texture);
 
   Result<uint32_t> get_existing_index(uint64_t texture_id) const;
-  inline Result<uint32_t> get_existing_index(const AssetHandle<ImageAsset>& texture) const { return get_existing_index(texture.get_packed_id()); }
+  [[nodiscard]] Result<uint32_t> get_existing_index(const AssetHandle<ImageAsset>& texture) const;
 
   /**
    * @brief Free the bindless index for the given texture.
@@ -38,12 +45,12 @@ class BindlessTextureRegistry {
    * @brief Clear all pending texture uploads. Should be done after resolving all pending texture uploads.
    */
   void clear_pending_texture_uploads();
- private:
+private:
   uint32_t allocate_index(const AssetHandle<ImageAsset>& texture);
 
   std::unordered_map<uint64_t, uint32_t> bindless_indices;
   std::vector<uint32_t> recycled_indices;
-  uint32_t next_unused_index {0};
+  uint32_t next_unused_index{DEFAULT_TEXTURE_INDEX + 1};
 
   std::unordered_map<uint64_t, AssetHandle<ImageAsset>> pending_texture_uploads;
 };

@@ -1,6 +1,7 @@
 #include "rendering/vulkan/vulkan_pipeline_cache.hpp"
 
 #include <cassert>
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -10,25 +11,21 @@
 #include "rendering/vulkan/vulkan_context.hpp"
 #include "rendering/vulkan/vulkan_material_handler.hpp"
 #include "rendering/vulkan/vulkan_pipeline.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
-VulkanPipelineCache::VulkanPipelineCache(
-    VulkanContext& vk_context,
-    VulkanMaterialHandler& material_handler,
-    vk::raii::DescriptorSetLayout& descriptor_set_layout)
-    : vk_context(vk_context),
-      material_handler(material_handler),
-      descriptor_set_layout(descriptor_set_layout) {}
+VulkanPipelineCache::VulkanPipelineCache(VulkanContext* vk_context, VulkanMaterialHandler* material_handler, vk::raii::DescriptorSetLayout* descriptor_set_layout) :
+  descriptor_set_layout(descriptor_set_layout),
+  vk_context(vk_context),
+  material_handler(material_handler) {}
 
 VulkanPipelineCache::~VulkanPipelineCache() = default;
 
-Result<VulkanPipeline*> VulkanPipelineCache::get(const AssetHandle<VertexShaderAsset>& vert,
-                                                 const AssetHandle<FragmentShaderAsset>& frag,
-                                                 vk::Format color_format) {
+Result<std::reference_wrapper<VulkanPipeline>> VulkanPipelineCache::get(const AssetHandle<VertexShaderAsset>& vert, const AssetHandle<FragmentShaderAsset>& frag, vk::Format color_format) {
   PipelineKey key{
     .shader_key = CombinedShaderKey{
       vert.get_packed_id(),
@@ -44,31 +41,35 @@ Result<VulkanPipeline*> VulkanPipelineCache::get(const AssetHandle<VertexShaderA
 
     PipelineShadersVersion& pipeline_version = it_versions->second;
     if (pipeline_version == current_version) {
-      return it_pipelines->second.get();
+      return std::ref(*it_pipelines->second);
     }
   }
 
   VulkanPipelineOptions create_options{
     .color_format = color_format,
-    .vk_context = vk_context,
-    .material_handler = material_handler,
-    .descriptor_set_layout = descriptor_set_layout,
+    .vk_context = *vk_context,
+    .material_handler = *material_handler,
+    .descriptor_set_layout = *descriptor_set_layout,
     .vert_shader = vert,
-    .frag_shader = frag,
+    .frag_shader = frag
   };
 
-  auto r_pipeline = VulkanPipeline::create(create_options);
-  if (!r_pipeline) return mole::fail(r_pipeline.error());
+  MOLE_TRY_ASSIGN(std::unique_ptr<VulkanPipeline> pipeline, VulkanPipeline::create(create_options));
 
   // If replacing an existing pipeline, ensure GPU has finished executing any in-flight command buffers referencing the old pipeline before it is destroyed.
   if (it_pipelines != pipelines.end()) {
-    vk_context.get_logical_device().waitIdle();
+    vk::Result vkr_wait_idle = vk_context->get_logical_device().waitIdle();
+    if (vkr_wait_idle != vk::Result::eSuccess) {
+      return vk_fail(vkr_wait_idle, "Failed to wait for device idle before replacing a pipeline");
+    }
   }
 
-  pipelines[key] = std::move(r_pipeline).value();
+  std::unique_ptr<VulkanPipeline>& stored = pipelines[key];
+  stored = std::move(pipeline);
   pipeline_shaders_versions[key] = current_version;
 
-  return pipelines[key].get();
+  return std::ref(*stored);
+
 }
 
 } // mole

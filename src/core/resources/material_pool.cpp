@@ -1,10 +1,12 @@
 #include "resources/material_pool.hpp"
 
 #include <cstdint>
-#include <optional>
+#include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "resources/asset_types.hpp"
 #include "resources/material.hpp"
@@ -13,7 +15,8 @@
 
 namespace mole {
 
-MaterialPool::MaterialPool(const ResourcesContext& context) : asset_manager(context.asset_manager) {}
+MaterialPool::MaterialPool(const ResourcesContext& context) :
+  asset_manager(context.asset_manager) {}
 
 bool MaterialPool::is_valid(MaterialID material_id) const noexcept { return entries.contains(material_id); }
 
@@ -42,20 +45,24 @@ Result<MaterialID> MaterialPool::get_id(UUID uuid) const {
 MaterialID MaterialPool::add(Material material) {
   MaterialEntry entry{
     .material = std::move(material),
-    .version = 1
+    .version = 1,
+    .last_marked_sweep = current_sweep
   };
   return entries.insert(std::move(entry));
 }
 
 Result<MaterialID> MaterialPool::add(const AssetHandle<MaterialAsset>& asset) {
-  if (!asset.is_valid()) {
-    return mole::fail("Invalid MaterialAsset handle");
+  // A missing asset is accepted: it resolves to MaterialAsset::FALLBACK, and reload_all_from_source syncs the real
+  // data once a reload brings the asset back.
+  if (asset.is_null()) {
+    return mole::fail("Null MaterialAsset handle");
   }
 
   UUID uuid = asset.get_uuid();
   if (!uuid.is_nil()) {
     auto it = uuid_to_id.find(uuid);
     if (it != uuid_to_id.end() && is_valid(it->second)) {
+      mark(it->second);
       return it->second;
     }
   }
@@ -78,51 +85,18 @@ Result<MaterialID> MaterialPool::add(const AssetHandle<MaterialAsset>& asset) {
   return id;
 }
 
-Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(MaterialID material_id) const {
+Result<std::reference_wrapper<const Material>> MaterialPool::get(MaterialID material_id) const {
   const MaterialEntry* entry = entries.get(material_id);
   if (!entry) {
     return mole::fail("MaterialID is invalid");
   }
-  return entry->material.vertex_shader;
+  return std::cref(entry->material);
 }
 
-Result<AssetHandle<VertexShaderAsset>> MaterialPool::get_vertex_shader(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_vertex_shader(r_id.value());
-}
-
-Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(MaterialID material_id) const {
-  const MaterialEntry* entry = entries.get(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  return entry->material.fragment_shader;
-}
-
-Result<AssetHandle<FragmentShaderAsset>> MaterialPool::get_fragment_shader(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_fragment_shader(r_id.value());
-}
-
-Result<MaterialProperty> MaterialPool::get_property(MaterialID material_id, std::string_view property) const {
-  const MaterialEntry* entry = entries.get(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  const auto& props = entry->material.properties;
-  auto it = props.find(property);
-  if (it == props.end()) {
-    return mole::fail("Property not found");
-  }
-  return it->second;
-}
-
-Result<MaterialProperty> MaterialPool::get_property(UUID uuid, std::string_view property) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_property(r_id.value(), property);
+Result<std::reference_wrapper<const Material>> MaterialPool::get(UUID uuid) const {
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY_ASSIGN(const Material& material, get(material_id), "material {}", uuid.to_string());
+  return std::cref(material);
 }
 
 Result<UUID> MaterialPool::get_uuid(MaterialID material_id) const {
@@ -142,9 +116,9 @@ Result<uint32_t> MaterialPool::get_version(MaterialID material_id) const {
 }
 
 Result<uint32_t> MaterialPool::get_version(UUID uuid) const {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return get_version(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY_ASSIGN(uint32_t version, get_version(material_id), "material {}", uuid.to_string());
+  return version;
 }
 
 Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view property, MaterialProperty value) {
@@ -164,9 +138,9 @@ Result<void> MaterialPool::set_property(MaterialID material_id, std::string_view
 }
 
 Result<void> MaterialPool::set_property(UUID uuid, std::string_view property, MaterialProperty value) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_property(r_id.value(), property, std::move(value));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY(set_property(material_id, property, std::move(value)), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle<VertexShaderAsset> shader) {
@@ -181,9 +155,9 @@ Result<void> MaterialPool::set_vertex_shader(MaterialID material_id, AssetHandle
 }
 
 Result<void> MaterialPool::set_vertex_shader(UUID uuid, AssetHandle<VertexShaderAsset> shader) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_vertex_shader(r_id.value(), std::move(shader));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY(set_vertex_shader(material_id, std::move(shader)), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHandle<FragmentShaderAsset> shader) {
@@ -198,9 +172,20 @@ Result<void> MaterialPool::set_fragment_shader(MaterialID material_id, AssetHand
 }
 
 Result<void> MaterialPool::set_fragment_shader(UUID uuid, AssetHandle<FragmentShaderAsset> shader) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return set_fragment_shader(r_id.value(), std::move(shader));
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY(set_fragment_shader(material_id, std::move(shader)), "material {}", uuid.to_string());
+  return mole::ok();
+}
+
+Result<void> MaterialPool::replace(MaterialID material_id, Material material) {
+  MaterialEntry* found_entry = entries.get(material_id);
+  if (!found_entry) {
+    return mole::fail("MaterialID is invalid");
+  }
+  MaterialEntry& entry = *found_entry;
+  entry.material = std::move(material);
+  entry.version++;
+  return mole::ok();
 }
 
 Result<void> MaterialPool::set_source_asset(MaterialID material_id, AssetHandle<MaterialAsset> asset) {
@@ -276,9 +261,9 @@ Result<void> MaterialPool::reload_from_source(MaterialID material_id) {
 }
 
 Result<void> MaterialPool::reload_from_source(UUID uuid) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return reload_from_source(r_id.value());
+  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
+  MOLE_TRY(reload_from_source(material_id), "material {}", uuid.to_string());
+  return mole::ok();
 }
 
 void MaterialPool::reload_all_from_source() {
@@ -294,21 +279,35 @@ void MaterialPool::reload_all_from_source() {
   });
 }
 
-Result<void> MaterialPool::destroy(MaterialID material_id) {
-  std::optional<MaterialEntry> entry = entries.erase(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  if (!entry->uuid.is_nil()) {
-    uuid_to_id.erase(entry->uuid);
-  }
-  return mole::ok();
+void MaterialPool::mark(MaterialID material_id) {
+  MaterialEntry* entry = entries.get(material_id);
+  // Documented normal path: an unknown or stale ID (no material assigned, or already swept) has nothing to keep alive
+  if (!entry) return;
+  entry->last_marked_sweep = current_sweep;
 }
 
-Result<void> MaterialPool::destroy(UUID uuid) {
-  auto r_id = get_id(uuid);
-  if (!r_id) return mole::fail(r_id.error());
-  return destroy(r_id.value());
+void MaterialPool::mark(std::span<const MaterialID> material_ids) {
+  for (MaterialID material_id : material_ids) {
+    mark(material_id);
+  }
+}
+
+void MaterialPool::sweep(uint32_t max_missed_sweeps) {
+  std::vector<MaterialID> unused;
+  entries.for_each([this, max_missed_sweeps, &unused](MaterialID material_id, const MaterialEntry& entry) {
+    if (current_sweep - entry.last_marked_sweep <= max_missed_sweeps) return;
+    unused.push_back(material_id);
+    auto it = uuid_to_id.find(entry.uuid);
+    if (it != uuid_to_id.end() && it->second == material_id) {
+      uuid_to_id.erase(it);
+    }
+  });
+
+  for (MaterialID material_id : unused) {
+    entries.erase(material_id);
+  }
+
+  current_sweep++;
 }
 
 void MaterialPool::clear() {

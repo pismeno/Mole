@@ -22,8 +22,7 @@ Subprocess::~Subprocess() {
 Result<std::unique_ptr<Subprocess>> Subprocess::create(const std::vector<std::string>& command) {
   std::unique_ptr<Subprocess> subprocess(new Subprocess());
 
-  auto r_start = subprocess->start(command);
-  if (!r_start) return mole::fail(r_start.error());
+  MOLE_TRY(subprocess->start(command));
 
   return std::move(subprocess);
 }

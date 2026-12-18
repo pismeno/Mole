@@ -24,9 +24,17 @@ public:
   AssetHandle(AssetHandle&& other) noexcept;
   AssetHandle& operator=(AssetHandle&& other) noexcept;
 
+  /** @brief Whether the handle points at a loaded asset. False for null handles and for missing or stale ones. */
   [[nodiscard]] bool is_valid() const noexcept;
   explicit operator bool() const noexcept { return is_valid(); }
 
+  /**
+   * @brief Whether the handle refers to no pool slot at all (default-constructed or moved-from).
+   * A handle to a missing asset is not null: it has a slot that a reload can fill.
+   */
+  [[nodiscard]] bool is_null() const noexcept;
+
+  /** @brief The asset, or T::FALLBACK for null, missing or stale handles. */
   [[nodiscard]] const T& get() const noexcept;
   const T* operator->() const noexcept { return &get(); }
 
@@ -40,9 +48,11 @@ public:
   [[nodiscard]] inline uint32_t get_index() const noexcept { return index; }
   [[nodiscard]] inline uint32_t get_generation() const noexcept { return generation; }
 
+  /** @brief The asset's UUID, or a nil UUID for a null handle. */
   [[nodiscard]] UUID get_uuid() const noexcept;
   operator UUID() const noexcept { return get_uuid(); }
-  
+
+  /** @brief The asset's reload version, or 0 for a null handle (its fallback never changes). */
   [[nodiscard]] uint32_t get_version() const noexcept;
 
 private:

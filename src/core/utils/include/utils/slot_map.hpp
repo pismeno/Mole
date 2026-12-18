@@ -18,7 +18,8 @@ public:
   SlotMap() = default;
 
   /** @brief Creates a slot map that never holds more than `max_slots` slots. */
-  explicit SlotMap(uint32_t max_slots) : max_slots(max_slots) {}
+  explicit SlotMap(uint32_t max_slots) :
+    max_slots(max_slots) {}
 
   /** @brief Stores `value` and returns its ID, or `TID::INVALID` if the slot map is full. */
   TID insert(T&& value) {

@@ -3,12 +3,15 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 
 #include <glm/glm.hpp>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include "editor/asset_type_name.hpp"
+#include "editor/im_gui_scopes.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/creflector.hpp"
 #include "utils/json_reflector.hpp"
@@ -21,25 +24,52 @@ namespace {
 constexpr float DRAG_SPEED = 0.1f;
 constexpr size_t TEXT_BUFFER_SIZE = 256;
 
-const char* asset_type_name(EAssetType type) {
-  switch (type) {
-    case EAssetType::Text: return "Text";
-    case EAssetType::GenericBinary: return "Binary";
-    case EAssetType::VertexShader: return "Vertex Shader";
-    case EAssetType::FragmentShader: return "Fragment Shader";
-    case EAssetType::ComputeShader: return "Compute Shader";
-    case EAssetType::GeometryShader: return "Geometry Shader";
-    case EAssetType::TessControlShader: return "Tess Control Shader";
-    case EAssetType::TessEvaluationShader: return "Tess Evaluation Shader";
-    case EAssetType::Image: return "Image";
-    case EAssetType::Scene: return "Scene";
-    case EAssetType::Material: return "Material";
-    case EAssetType::Unkown: break;
-  }
-  return "Asset";
+/** @brief Text input that only accepts a complete UUID (or empty for nil). Returns whether value changed. */
+bool uuid_input(const char* label, UUID& value) {
+  std::array<char, TEXT_BUFFER_SIZE> buffer{};
+  std::string text = value.is_nil() ? std::string{} : value.to_string();
+  std::strncpy(buffer.data(), text.c_str(), buffer.size() - 1);
+  if (!ImGui::InputText(label, buffer.data(), buffer.size())) return false;
+
+  // Only accept a complete UUID (or an empty string for nil), partial input keeps the old value
+  UUID parsed = UUID::from_string(buffer.data());
+  if (parsed.is_nil() && buffer[0] != '\0') return false;
+  value = parsed;
+  return true;
 }
 
-} // anonymous
+} // namespace
+
+std::optional<UUID> accept_asset_drop(EAssetType type) {
+  const ImGuiPayload* pending = ImGui::GetDragDropPayload();
+  if (!pending || !pending->IsDataType(ASSET_DRAG_PAYLOAD_TYPE) || pending->DataSize != sizeof(AssetDragPayload)) return std::nullopt;
+
+  AssetDragPayload dragged;
+  std::memcpy(&dragged, pending->Data, sizeof(AssetDragPayload));
+  // Checked before accepting, so a payload of another type isn't highlighted as droppable
+  if (dragged.type != type || !ImGui::AcceptDragDropPayload(ASSET_DRAG_PAYLOAD_TYPE)) return std::nullopt;
+  return dragged.uuid;
+}
+
+AssetRefInputState asset_ref_input(const char* label, AssetRef& ref) {
+  AssetRefInputState state{
+    .changed = uuid_input(label, ref.uuid),
+    .active = ImGui::IsItemActive(),
+    .committed = ImGui::IsItemDeactivatedAfterEdit()
+  };
+
+  // Accept assets dragged onto the field (e.g. from the asset browser), but only of the matching type
+  if (ImGuiDragDropTargetScope drop_target{}) {
+    if (std::optional<UUID> dropped = accept_asset_drop(ref.type)) {
+      ref.uuid = *dropped;
+      state.changed = true;
+    }
+  }
+
+  ImGui::SameLine();
+  ImGui::TextDisabled("%s", asset_type_name(ref.type).c_str());
+  return state;
+}
 
 ImGuiReflector::ImGuiReflector(nlohmann::json& output) :
   json_writer(output) {}
@@ -118,19 +148,6 @@ void ImGuiReflector::field(const char* name, glm::vec4& value) {
   serialize_field(json_writer, name, temp);
 }
 
-bool ImGuiReflector::uuid_input(const char* label, UUID& value) {
-  std::array<char, TEXT_BUFFER_SIZE> buffer{};
-  std::string text = value.is_nil() ? std::string{} : value.to_string();
-  std::strncpy(buffer.data(), text.c_str(), buffer.size() - 1);
-  if (!ImGui::InputText(label, buffer.data(), buffer.size())) return false;
-
-  // Only accept a complete UUID (or an empty string for nil), partial input keeps the old value
-  UUID parsed = UUID::from_string(buffer.data());
-  if (parsed.is_nil() && buffer[0] != '\0') return false;
-  value = parsed;
-  return true;
-}
-
 void ImGuiReflector::field(const char* name, UUID& value) {
   UUID temp = value;
   if (widgets_visible()) track_item(uuid_input(make_label(name).c_str(), temp));
@@ -140,24 +157,10 @@ void ImGuiReflector::field(const char* name, UUID& value) {
 void ImGuiReflector::field(const char* name, AssetRef& value) {
   AssetRef temp = value;
   if (widgets_visible()) {
-    track_item(uuid_input(make_label(name).c_str(), temp.uuid));
-
-    // Accept assets dragged onto the field (e.g. from the asset browser), but only of the matching type
-    if (ImGui::BeginDragDropTarget()) {
-      const ImGuiPayload* pending = ImGui::GetDragDropPayload();
-      if (pending && pending->IsDataType(ASSET_DRAG_PAYLOAD_TYPE) && pending->DataSize == sizeof(AssetDragPayload)) {
-        AssetDragPayload dragged;
-        std::memcpy(&dragged, pending->Data, sizeof(AssetDragPayload));
-        if (dragged.type == temp.type && ImGui::AcceptDragDropPayload(ASSET_DRAG_PAYLOAD_TYPE)) {
-          temp.uuid = dragged.uuid;
-          track_item(true);
-        }
-      }
-      ImGui::EndDragDropTarget();
-    }
-
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", asset_type_name(temp.type));
+    AssetRefInputState state = asset_ref_input(make_label(name).c_str(), temp);
+    changed |= state.changed;
+    editing_active |= state.active;
+    edit_committed |= state.committed;
   }
   serialize_field(json_writer, name, temp);
 }
@@ -204,5 +207,13 @@ void ImGuiReflector::end_array() {
   json_writer.end_array();
   end_scope();
 }
+
+bool ImGuiReflector::is_changed() const noexcept { return changed; }
+
+bool ImGuiReflector::is_editing_active() const noexcept { return editing_active; }
+
+bool ImGuiReflector::is_edit_committed() const noexcept { return edit_committed; }
+
+bool ImGuiReflector::widgets_visible() const noexcept { return hidden_depth == 0; }
 
 } // mole

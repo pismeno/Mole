@@ -1,6 +1,8 @@
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +19,8 @@
 #include "node_system/scene.hpp"
 #include "node_system/scene_factory.hpp"
 #include "osal/ifile_system.hpp"
+#include "osal/ilog_sink.hpp"
+#include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
@@ -29,6 +33,16 @@
 #include "utils/uuid.hpp"
 
 using namespace mole;
+
+// Reads a float material property through MaterialPool::get, failing the test if the material or property is missing.
+static float get_float_property(const MaterialPool& pool, MaterialID id, const std::string& name) {
+  auto r_material = pool.get(id);
+  REQUIRE(r_material.is_ok());
+  const Material& material = r_material.value();
+  auto it = material.properties.find(name);
+  REQUIRE(it != material.properties.end());
+  return std::get<float>(it->second);
+}
 
 TEST_CASE("PayloadFormat: Detection of JSON, BOM, whitespace, and binary") {
   SUBCASE("Empty and whitespace payloads") {
@@ -91,8 +105,14 @@ TEST_CASE("AssetPool: SceneAsset and MaterialAsset parsing") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -207,8 +227,14 @@ TEST_CASE("MaterialPool: add MaterialAsset and UUID lookup") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -316,8 +342,14 @@ TEST_CASE("SceneFactory: instantiate_scene sets source_scene_asset") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -426,8 +458,14 @@ TEST_CASE("DrawableManager: reflect writes and reads material") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -476,7 +514,7 @@ TEST_CASE("DrawableManager: reflect writes and reads material") {
 
   // INodeResolver dummy
   class DummyResolver : public INodeResolver {
-  public:
+public:
     Result<UUID> get_uuid(NodeID) const override { return UUID{}; }
     NodeID get_node_by_uuid(const UUID) const override { return NodeID::INVALID; }
   } dummy_resolver;
@@ -503,8 +541,14 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
   std::filesystem::create_directories(temp_dir);
   fs->mount("assets", temp_dir);
 
-  OSContext os_ctx{.file_system = fs.get()};
-  ResourcesContext res_ctx{.os_context = &os_ctx};
+  Logger logger;
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
 
   auto r_mgr = AssetManager::create(res_ctx);
   REQUIRE(r_mgr.is_ok());
@@ -567,9 +611,7 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     CHECK(pool.get_source_asset(id).value() == handle);
     CHECK(pool.get_uuid(id).value() == mat_uuid);
     CHECK(pool.get_id(mat_uuid).value() == id);
-    auto r_prop = pool.get_property(id, "roughness");
-    REQUIRE(r_prop.is_ok());
-    CHECK(std::get<float>(r_prop.value()) == 0.5f);
+    CHECK(get_float_property(pool, id, "roughness") == 0.5f);
 
     // Conflict check: another material cannot bind to the same UUID
     MaterialID id2 = pool.add(Material{});
@@ -602,9 +644,7 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     REQUIRE(r_id.is_ok());
     MaterialID id = r_id.value();
     CHECK(pool.is_valid(id));
-    auto r_prop1 = pool.get_property(id, "roughness");
-    REQUIRE(r_prop1.is_ok());
-    CHECK(std::get<float>(r_prop1.value()) == 0.5f);
+    CHECK(get_float_property(pool, id, "roughness") == 0.5f);
     uint32_t v1 = pool.get_version(id).value();
 
     // Overwrite file on disk with new roughness
@@ -618,10 +658,8 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     uint32_t v2 = pool.get_version(id).value();
     CHECK(v2 > v1);
 
-    // get_property yields newly reloaded property
-    auto r_prop2 = pool.get_property(id, "roughness");
-    REQUIRE(r_prop2.is_ok());
-    CHECK(std::get<float>(r_prop2.value()) == 0.85f);
+    // get yields the newly reloaded property
+    CHECK(get_float_property(pool, id, "roughness") == 0.85f);
   }
 
   SUBCASE("reload_from_source manual trigger") {
@@ -629,24 +667,181 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     REQUIRE(r_id.is_ok());
     MaterialID id = r_id.value();
     CHECK(pool.is_valid(id));
-    auto r_prop1 = pool.get_property(id, "roughness");
-    REQUIRE(r_prop1.is_ok());
-    CHECK(std::get<float>(r_prop1.value()) == 0.5f);
+    CHECK(get_float_property(pool, id, "roughness") == 0.5f);
 
     // Modify runtime property
     REQUIRE(pool.set_property(id, "roughness", 0.123f).is_ok());
-    auto r_prop2 = pool.get_property(id, "roughness");
-    REQUIRE(r_prop2.is_ok());
-    CHECK(std::get<float>(r_prop2.value()) == 0.123f);
+    CHECK(get_float_property(pool, id, "roughness") == 0.123f);
     uint32_t v_mod = pool.get_version(id).value();
 
     // Trigger reload_from_source
     REQUIRE(pool.reload_from_source(id).is_ok());
     uint32_t v_reloaded = pool.get_version(id).value();
     CHECK(v_reloaded > v_mod);
-    auto r_prop3 = pool.get_property(id, "roughness");
-    REQUIRE(r_prop3.is_ok());
-    CHECK(std::get<float>(r_prop3.value()) == 0.5f);
+    CHECK(get_float_property(pool, id, "roughness") == 0.5f);
+  }
+
+  SUBCASE("A missing material asset is added from the fallback and filled in by a reload") {
+    const UUID missing_uuid = UUID::generate_v4();
+    AssetHandle<MaterialAsset> missing = mgr->acquire_or_fallback<MaterialAsset>(missing_uuid);
+    REQUIRE_FALSE(missing.is_valid());
+    REQUIRE_FALSE(missing.is_null());
+
+    auto r_id = pool.add(missing);
+    REQUIRE(r_id.is_ok());
+    MaterialID id = r_id.value();
+    CHECK(pool.get_uuid(id).value() == missing_uuid);
+    CHECK(pool.get_source_asset(id).value() == missing);
+
+    // Built from MaterialAsset::FALLBACK: no properties, null shaders that resolve to the shader fallbacks
+    auto r_material = pool.get(id);
+    REQUIRE(r_material.is_ok());
+    const Material& material = r_material.value();
+    CHECK(material.properties.empty());
+    CHECK(&material.fragment_shader.get() == &FragmentShaderAsset::FALLBACK);
+    CHECK(material.fragment_shader.get_version() == 0);
+
+    // Still missing: reload_all_from_source leaves it alone
+    uint32_t v_missing = pool.get_version(id).value();
+    pool.reload_all_from_source();
+    CHECK(pool.get_version(id).value() == v_missing);
+
+    // The cooked file appears: a reload fills in the real data
+    write_material_file(missing_uuid, 0.75f);
+    REQUIRE(mgr->reload<MaterialAsset>(missing_uuid).is_ok());
+    pool.reload_all_from_source();
+    CHECK(pool.get_version(id).value() > v_missing);
+    CHECK(get_float_property(pool, id, "roughness") == 0.75f);
+  }
+
+  SUBCASE("A null material handle is rejected") {
+    CHECK_FALSE(pool.add(AssetHandle<MaterialAsset>{}).is_ok());
+  }
+
+  SUBCASE("Adding an existing material again refreshes its sweep mark") {
+    AssetHandle<MaterialAsset> missing = mgr->acquire_or_fallback<MaterialAsset>(UUID::generate_v4());
+    auto r_id = pool.add(missing);
+    REQUIRE(r_id.is_ok());
+    MaterialID id = r_id.value();
+
+    // Unmarked through two sweeps: one more would destroy it
+    pool.sweep(1);
+    pool.sweep(1);
+    REQUIRE(pool.is_valid(id));
+
+    auto r_again = pool.add(missing);
+    REQUIRE(r_again.is_ok());
+    CHECK(r_again.value() == id);
+
+    pool.sweep(1);
+    pool.sweep(1);
+    CHECK(pool.is_valid(id));
+    pool.sweep(1);
+    CHECK_FALSE(pool.is_valid(id));
+  }
+
+  std::filesystem::remove_all(temp_dir);
+}
+
+TEST_CASE("DrawableManager: reading a drawable resolves its material, falling back when it's missing") {
+  auto r_fs = IFileSystem::create();
+  REQUIRE(r_fs.is_ok());
+  auto fs = std::move(r_fs).value();
+
+  std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "mole_dm_missing_material_test";
+  std::filesystem::remove_all(temp_dir);
+  std::filesystem::create_directories(temp_dir);
+  fs->mount("assets", temp_dir);
+
+  /** @brief Keeps every warning and error line. */
+  class ProblemSink : public ILogSink {
+  public:
+    ProblemSink(std::vector<std::string>* warnings, std::vector<std::string>* errors) :
+      warnings(warnings),
+      errors(errors) {}
+
+    void write(ELogLevel level, std::string_view text, std::chrono::system_clock::time_point) override {
+      if (level == ELogLevel::Warn) warnings->emplace_back(text);
+      if (level == ELogLevel::Error) errors->emplace_back(text);
+    }
+
+  private:
+    std::vector<std::string>* warnings;
+    std::vector<std::string>* errors;
+  };
+
+  std::vector<std::string> warnings;
+  std::vector<std::string> errors;
+  Logger logger;
+  logger.add_sink(std::make_unique<ProblemSink>(&warnings, &errors));
+  OSContext os_ctx{
+    .file_system = fs.get(),
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
+  auto r_mgr = AssetManager::create(res_ctx);
+  REQUIRE(r_mgr.is_ok());
+  auto mgr = std::move(r_mgr).value();
+  res_ctx.asset_manager = mgr.get();
+  MaterialPool pool(res_ctx);
+  res_ctx.material_pool = &pool;
+  NodeSystemContext node_ctx{
+    .resources_context = &res_ctx,
+  };
+
+  class Resolver : public INodeResolver {
+  public:
+    Result<UUID> get_uuid(NodeID) const override { return UUID{}; }
+    NodeID get_node_by_uuid(const UUID) const override { return NodeID::INVALID; }
+  } resolver;
+
+  DrawableManager drawables(node_ctx);
+  NodeID node = NodeID::from(0, 0);
+  drawables.on_node_require_manager(node);
+  // A material from before must not survive reading another one
+  const MaterialID previous_material = MaterialID::from(5, 1);
+  REQUIRE(drawables.set_node_material(node, previous_material).is_ok());
+
+  auto read_drawable = [&](UUID material_uuid) {
+    nlohmann::json json{
+      {"visible", true},
+      {"size", {{"x", 1.0f}, {"y", 1.0f}}},
+      {"z_index", 0},
+      {"material", material_uuid.to_string()}
+    };
+    JsonReadReflector reader(json);
+    drawables.reflect(node, reader, resolver);
+  };
+
+  SUBCASE("a missing material gives the drawable the fallback material, linked to the missing asset") {
+    const UUID missing_material = UUID::generate_v4();
+    read_drawable(missing_material);
+
+    MaterialID material_id = drawables.get_drawable(node).material_id;
+    CHECK(material_id != MaterialID::INVALID);
+    CHECK(material_id != previous_material);
+
+    // Built from MaterialAsset::FALLBACK, and still linked to the missing UUID so a reload can fill it in
+    auto r_material = pool.get(material_id);
+    REQUIRE(r_material.is_ok());
+    const Material& material = r_material.value();
+    CHECK(material.properties.empty());
+    CHECK(&material.fragment_shader.get() == &FragmentShaderAsset::FALLBACK);
+    CHECK(pool.get_uuid(material_id).value() == missing_material);
+
+    // A handled fallback: only the asset manager's warning naming the missing material, no errors
+    CHECK(errors.empty());
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].find(missing_material.to_string()) != std::string::npos);
+  }
+
+  SUBCASE("a nil material leaves the drawable without one") {
+    read_drawable(UUID{});
+    CHECK(drawables.get_drawable(node).material_id == MaterialID::INVALID);
+    CHECK(warnings.empty());
+    CHECK(errors.empty());
   }
 
   std::filesystem::remove_all(temp_dir);

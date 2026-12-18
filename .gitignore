@@ -44,6 +44,4 @@ Thumbs.db
 
 # AI
 AGENTS.md
-
-# Mole
-test_project/
+.claude/

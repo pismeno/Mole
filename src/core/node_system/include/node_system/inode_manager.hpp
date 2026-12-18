@@ -13,7 +13,7 @@ namespace mole {
  * @note Define 'static constexpr const char* TYPE_ID' in derived classes for registering them in SceneFactory.
  */
 class INodeManager {
- public:
+public:
   explicit INodeManager() = default;
   virtual ~INodeManager() noexcept = default;
 
@@ -23,43 +23,43 @@ class INodeManager {
    * @brief Called when a node is destroyed.
    * @note This is also called when the node doesnt have this manager in its definition's managers list.
    */
-  virtual void on_node_destroyed(NodeID node_id) noexcept {};
+  virtual void on_node_destroyed(NodeID node_id) noexcept;
 
   /**
    * @brief Called for every node that is created.
    */
-  virtual void on_node_created(NodeID node_id) noexcept {};
+  virtual void on_node_created(NodeID node_id) noexcept;
 
   /**
    * @brief Called for nodes (when created) that have this manager in their definition's managers list.
    */
-  virtual void on_node_require_manager(NodeID node_id) noexcept {};
+  virtual void on_node_require_manager(NodeID node_id) noexcept;
 
   /**
    * @brief Called when a node is reparented.
    * @note This is also called when node is first created and has a parent. And is called even for nodes that do not have this manager in their definition's managers list.'
    */
-  virtual void on_node_reparented(NodeID node_id, NodeID new_parent_id, NodeID old_parent_id) noexcept {};
+  virtual void on_node_reparented(NodeID node_id, NodeID new_parent_id, NodeID old_parent_id) noexcept;
 
   /**
    * @brief Called every frame.
    */
-  virtual void on_update() noexcept {};
+  virtual void on_update() noexcept;
 
   /**
    * @brief Called after every frame.
    */
-  virtual void on_frame_end() noexcept {};
+  virtual void on_frame_end() noexcept;
 
   /**
    * @brief Called when the scene is cleared (when Scene::clear() is called).
    */
-  virtual void on_scene_clear() noexcept {};
+  virtual void on_scene_clear() noexcept;
 };
 
 template <typename TDerived>
 class NodeManager : public INodeManager {
- public:
+public:
   std::string get_name() const noexcept override {
     return std::string(TDerived::TYPE_ID);
   }

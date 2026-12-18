@@ -20,9 +20,8 @@ Result<MaterialShaderLayout> MaterialShaderLayoutReflector::reflect(const uint32
   // Extract all resources (UBOs, SSBOs, Push Constants, etc.)
   spirv_cross::ShaderResources resources = compiler.get_shader_resources();
 
-  bool found_buffer = false;
-
-  // Find the Material SSBO
+  // Find the Material SSBO. A shader without one (e.g. FragmentShaderAsset::FALLBACK) reads no material data, so its
+  // layout stays empty and its materials pack to zero bytes.
   for (const auto& resource : resources.storage_buffers) {
 
     // Match the name of your SSBO block in GLSL
@@ -53,13 +52,7 @@ Result<MaterialShaderLayout> MaterialShaderLayoutReflector::reflect(const uint32
 
     // Get the total size of the struct, including any std430 padding at the end
     layout_info.total_size = compiler.get_declared_struct_size(struct_type);
-
-    found_buffer = true;
     break;
-  }
-
-  if (!found_buffer) {
-    return mole::fail("Missing 'MaterialBuffer' SSBO");
   }
 
   return layout_info;

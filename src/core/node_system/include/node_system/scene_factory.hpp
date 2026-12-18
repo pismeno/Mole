@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <concepts>
 #include <functional>
 #include <memory>
@@ -24,6 +25,7 @@ namespace mole {
 class AssetManager;
 class MaterialPool;
 class IFileSystem;
+class Logger;
 struct NodeSystemContext;
 
 using ManagerFactory = std::function<std::unique_ptr<INodeManager>()>;
@@ -58,32 +60,43 @@ public:
 
   /**
    * @brief Serializes a scene (including its scene_type header) into a writing reflector.
+   * Nodes are written depth-first in pre-order, so every parent precedes its children and siblings keep their order.
    */
   template <CReflector TReflector>
   requires(TReflector::is_writing())
-  void save_scene(TReflector& re, const Scene& scene) const {
+  Result<void> save_scene(TReflector& re, const Scene& scene) const {
     auto binder = manager_reflector_binder_factory->create_binder<TReflector>();
 
     // Write scene_type header
     std::string scene_type = scene.scene_type_name;
     serialize(re, "scene_type", scene_type);
 
-    // Gather active nodes
-    std::vector<NodeID> active_nodes;
-    scene.nodes.for_each([&](NodeID id, const Scene::NodeRecord&) { active_nodes.push_back(id); });
+    // load_scene rebuilds children_ids in file order, so slot order would lose the sibling order after reparents
+    std::vector<NodeID> ordered_nodes;
+    std::vector<NodeID> stack = scene.get_root_nodes();
+    std::reverse(stack.begin(), stack.end());
+    while (!stack.empty()) {
+      NodeID current = stack.back();
+      stack.pop_back();
+      ordered_nodes.push_back(current);
 
-    uint32_t node_count = static_cast<uint32_t>(active_nodes.size());
+      // Push children reversed so they pop in their original order
+      const std::vector<NodeID>& children = scene.nodes.get(current)->node.get_children_ids();
+      stack.insert(stack.end(), children.rbegin(), children.rend());
+    }
+
+    uint32_t node_count = static_cast<uint32_t>(ordered_nodes.size());
     re.begin_array("nodes", node_count);
 
-    for (NodeID current : active_nodes) {
+    for (NodeID current : ordered_nodes) {
       re.begin_object(nullptr);
 
-      UUID saved_uuid = scene.get_uuid(current).value_or(UUID{});
+      MOLE_TRY_ASSIGN(UUID saved_uuid, scene.get_uuid(current));
       UUID saved_parent_uuid{};
 
       NodeID parent = scene.get_nodes_parent(current);
-      if (scene.is_node_valid(parent)) {
-        saved_parent_uuid = scene.get_uuid(parent).value_or(UUID{});
+      if (parent.is_valid()) {
+        MOLE_TRY_ASSIGN(saved_parent_uuid, scene.get_uuid(parent), "parent of node {}", saved_uuid.to_string());
       }
 
       std::string node_type_str = scene.nodes.get(current)->type;
@@ -110,6 +123,7 @@ public:
     }
 
     re.end_array(); // nodes
+    return mole::ok();
   }
 
   /**
@@ -182,7 +196,7 @@ public:
     for (const auto& pending : pending_parents) {
       auto it = uuid_remapping_table.find(pending.saved_parent_uuid);
       if (it != uuid_remapping_table.end()) {
-        scene->reparent_node(pending.child, it->second);
+        MOLE_TRY(scene->reparent_node(pending.child, it->second), "parent {}", pending.saved_parent_uuid.to_string());
       }
     }
 
@@ -215,7 +229,7 @@ public:
   void register_managers() {
     register_managers(TList{});
   }
-  
+
   /**
    * @brief Registers a manager for this SceneFactory instance.
    * @note Asserts that the manager's TYPE_ID must be unique.
@@ -224,8 +238,8 @@ public:
   requires std::derived_from<T, INodeManager>
   void register_manager() {
     if constexpr (std::constructible_from<T, const NodeSystemContext&>) {
-      register_manager_factory(T::TYPE_ID,
-                               [this]() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(*context); });
+      register_manager_factory(T::TYPE_ID, [this]() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(*context); });
+
     } else if constexpr (std::default_initializable<T>) {
       register_manager_factory(T::TYPE_ID, []() -> std::unique_ptr<INodeManager> { return std::make_unique<T>(); });
     }
@@ -258,6 +272,7 @@ private:
   AssetManager* asset_manager;
   MaterialPool* material_pool;
   IFileSystem* file_system;
+  Logger* logger;
   ManagerReflectorBinderFactory<EngineManagers>* manager_reflector_binder_factory;
 };
 

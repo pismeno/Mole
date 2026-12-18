@@ -1,29 +1,31 @@
 #include "editor/process_orchestrator.hpp"
 
 #include <functional>
-#include <iostream>
 #include <iterator>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "editor/editor_context.hpp"
 #include "editor/subprocess.hpp"
+#include "osal/logger.hpp"
+#include "osal/os_context.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
+ProcessOrchestrator::ProcessOrchestrator(const EditorContext& context) :
+  logger(context.os_context->logger) {}
+
 ProcessOrchestrator::~ProcessOrchestrator() = default;
 
 Result<void> ProcessOrchestrator::spawn(const std::vector<std::string>& command, std::function<void()> on_finish) {
-  auto r_process = Subprocess::create(command);
-  if (!r_process) {
-    return mole::fail("Failed to start subprocess: " + r_process.error());
-  }
+  MOLE_TRY_ASSIGN(std::unique_ptr<Subprocess> process, Subprocess::create(command), "{}", command.empty() ? std::string() : command[0]);
 
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
-    pending_jobs.push_back(ProcessJob{std::move(r_process).value(), std::move(on_finish)});
+    pending_jobs.push_back(ProcessJob{std::move(process), std::move(on_finish)});
   }
 
   return mole::ok();
@@ -34,8 +36,7 @@ void ProcessOrchestrator::update() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }
@@ -49,14 +50,14 @@ void ProcessOrchestrator::update() {
 
     std::vector<std::string> lines = job.process->poll_output();
     for (const std::string& line : lines) {
-      std::cout << line << "\n";
+      logger->info("{}", line);
     }
 
     if (!job.process->is_running()) {
       // Drain any final output lines produced upon process completion
       std::vector<std::string> final_lines = job.process->poll_output();
       for (const std::string& line : final_lines) {
-        std::cout << line << "\n";
+        logger->info("{}", line);
       }
 
       if (job.on_finish) {
@@ -79,8 +80,7 @@ void ProcessOrchestrator::update() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }
@@ -90,8 +90,7 @@ void ProcessOrchestrator::flush_and_wait() {
   {
     std::lock_guard<std::mutex> lock(pending_mutex);
     if (!pending_jobs.empty()) {
-      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()),
-                         std::make_move_iterator(pending_jobs.end()));
+      active_jobs.insert(active_jobs.end(), std::make_move_iterator(pending_jobs.begin()), std::make_move_iterator(pending_jobs.end()));
       pending_jobs.clear();
     }
   }
@@ -100,14 +99,14 @@ void ProcessOrchestrator::flush_and_wait() {
     while (job.process->is_running()) {
       std::vector<std::string> lines = job.process->poll_output();
       for (const std::string& line : lines) {
-        std::cout << line << "\n";
+        logger->info("{}", line);
       }
       job.process->wait(); // or small sleep / wait
     }
     // Drain final output
     std::vector<std::string> final_lines = job.process->poll_output();
     for (const std::string& line : final_lines) {
-      std::cout << line << "\n";
+      logger->info("{}", line);
     }
   }
 
@@ -120,4 +119,4 @@ void ProcessOrchestrator::flush_and_wait() {
   active_jobs.clear();
 }
 
-} // namespace mole
+} // mole

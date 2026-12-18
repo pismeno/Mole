@@ -20,8 +20,7 @@ public:
   explicit MaterialShaderLayoutRegistry(const RenderingContext& context);
   ~MaterialShaderLayoutRegistry();
 
-  Result<MaterialShaderLayout> get(uint64_t shader_id, uint32_t shader_version, const uint32_t* spirv_words,
-                                   size_t size_bytes);
+  Result<MaterialShaderLayout> get(uint64_t shader_id, uint32_t shader_version, const uint32_t* spirv_words, size_t size_bytes);
 
   template <typename TShader>
     requires(std::derived_from<TShader, ShaderAsset>)
@@ -35,7 +34,9 @@ private:
     MaterialShaderLayout layout;
   };
   std::unordered_map<uint64_t, CachedLayout> material_shader_layouts;
-  MaterialShaderLayoutReflector* material_shader_layout_reflector = nullptr;
+
+  MaterialShaderLayoutReflector* material_shader_layout_reflector;
+
 };
 
-} // namespace mole
+} // mole

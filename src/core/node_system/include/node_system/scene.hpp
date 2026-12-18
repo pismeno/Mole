@@ -24,18 +24,22 @@
 
 namespace mole {
 
+class Logger;
 class SceneFactory;
 
 class Scene : public INodeResolver {
   friend class SceneFactory;
 
 public:
-  explicit Scene(std::string scene_type_name);
+  /** @brief Normally created by SceneFactory, which passes its logger. */
+  Scene(Logger* logger, std::string scene_type_name);
   ~Scene();
 
-  [[nodiscard]] inline const std::string_view get_scene_type() const noexcept { return scene_type_name; }
+  [[nodiscard]] std::string_view get_scene_type() const noexcept;
 
   [[nodiscard]] bool is_node_valid(const NodeID node_id) const noexcept;
+  /** @brief True if ancestor_id is a strict ancestor (parent, grandparent, ...) of node_id. */
+  [[nodiscard]] bool is_ancestor_of(NodeID ancestor_id, NodeID node_id) const noexcept;
   const NodeID get_nodes_parent(const NodeID node_id) const noexcept;
   std::vector<NodeID> get_nodes_children(const NodeID node_id) const noexcept;
 
@@ -44,6 +48,7 @@ public:
 
   /** @brief Returns the node type name of the node, or an empty view if the node is invalid. */
   [[nodiscard]] std::string_view get_node_type(NodeID node_id) const noexcept;
+  [[nodiscard]] std::vector<std::string_view> get_node_types() const noexcept;
 
   /** @brief Returns the managers required by the node's type, or an empty span if the node or type is unknown. */
   [[nodiscard]] std::span<INodeManager* const> get_node_managers(NodeID node_id) const noexcept;
@@ -54,12 +59,13 @@ public:
   [[nodiscard]] NodeID create_node(NodeID parent_id, std::string_view node_type);
   [[nodiscard]] NodeID create_node(NodeID parent_id, std::string_view node_type, UUID uuid);
   void destroy_node(NodeID node_id);
-  void reparent_node(NodeID node_id, NodeID new_parent_id);
+  /** @brief Moves the node (with its subtree) under new_parent_id, or to the root if new_parent_id is NodeID::INVALID. */
+  Result<void> reparent_node(NodeID node_id, NodeID new_parent_id);
 
   /**
    * @return The highest index part of NodeID of a node that exists.
    */
-  [[nodiscard]] inline uint32_t get_highest_allocated_node_index() const noexcept { return nodes.slot_count(); }
+  [[nodiscard]] uint32_t get_highest_allocated_node_index() const noexcept;
 
   void update();
   void end_frame();
@@ -101,6 +107,8 @@ private:
   std::unordered_map<std::string, NodeDefinition, StringHash, std::equal_to<>> node_type_definitions;
 
   AssetHandle<SceneAsset> source_scene_asset;
+
+  Logger* logger;
 };
 
 } // mole

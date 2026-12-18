@@ -82,4 +82,4 @@ private:
   std::unordered_map<NodeID, Camera> cameras;
 };
 
-} // namespace mole
+} // mole

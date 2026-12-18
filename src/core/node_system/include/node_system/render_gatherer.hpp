@@ -9,7 +9,7 @@ namespace mole {
 class Scene;
 
 class RenderGatherer {
- public:
+public:
   explicit RenderGatherer() = default;
 
   /**

@@ -22,7 +22,7 @@ using TransformIndex = uint32_t;
 inline constexpr TransformIndex invalid_transform_index = (std::numeric_limits<uint32_t>::max)();
 
 class TransformManager : public NodeManager<TransformManager> {
- public:
+public:
   explicit TransformManager();
 
   static constexpr const char* TYPE_ID = "transform_manager";
@@ -32,13 +32,13 @@ class TransformManager : public NodeManager<TransformManager> {
   /**
    * @brief Gets the global transformation matrix of the given node, this represents scale, translation, shear and rotation.
    */
-  [[nodiscard]] inline const glm::mat3x3& get_global_matrix(NodeID node_id) const noexcept { return global_matrices[node_id.index()]; }
+  [[nodiscard]] const glm::mat3x3& get_global_matrix(NodeID node_id) const noexcept;
 
   /**
    * @brief Gets all the global transformation matrices of all nodes in the scene.
    * @return reference to the vector of matrices, it is indexed by NodeID.index().
    */
-  [[nodiscard]] inline const std::vector<glm::mat3x3>& get_all_matrices() const noexcept { return global_matrices; }
+  [[nodiscard]] const std::vector<glm::mat3x3>& get_all_matrices() const noexcept;
 
   Result<void> set_node_position(NodeID node_id, glm::vec2 pos);
   Result<void> set_node_scale(NodeID node_id, glm::vec2 scale);
@@ -62,18 +62,18 @@ class TransformManager : public NodeManager<TransformManager> {
   void reflect(NodeID node_id, TReflector& re, INodeResolver& node_resolver) {
     TransformInfo* transform = get_transform(node_id.index());
     if (!transform) return;
-  
+
     serialize(re, "position", transform->local_position);
     serialize(re, "scale", transform->local_scale);
     serialize(re, "shear", transform->local_shear);
     serialize(re, "rotation", transform->local_rotation);
-  
+
     if constexpr (!TReflector::is_writing()) {
       transform->is_dirty = true;
       mark_spatial_children_dirty(node_id);
     }
   }
- private:
+private:
   /**
    * @brief private information for nodes
    */

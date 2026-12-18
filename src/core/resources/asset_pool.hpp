@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -33,8 +34,9 @@ public:
 template <typename T>
 class AssetPool : public IAssetPool {
 public:
-  AssetPool(IFileSystem* file_system, AssetManager* asset_manager)
-      : file_system(file_system), asset_manager(asset_manager) {}
+  AssetPool(IFileSystem* file_system, AssetManager* asset_manager) :
+    file_system(file_system),
+    asset_manager(asset_manager) {}
 
   Result<AssetHandle<T>> load(UUID uuid) {
     // Check if the asset is already loaded
@@ -45,34 +47,40 @@ public:
       return AssetHandle<T>(this, index, assets[index].generation);
     }
 
-    auto r_asset = load_asset_from_file(uuid);
-    if (!r_asset) {
-      return mole::fail(r_asset.error());
+    MOLE_TRY_ASSIGN(T asset, load_asset_from_file(uuid));
+
+    // I/O succeeded: only now take a slot, so a failed load leaves the pool untouched
+    uint32_t index = allocate_slot(uuid);
+    assets[index].asset = std::move(asset);
+    assets[index].state = EAssetState::Loaded; // a reused slot is still Unloaded from release()
+
+    return AssetHandle<T>(this, index, assets[index].generation);
+  }
+
+  /**
+   * @brief Handle to uuid without reading anything from disk. An entry already in the pool gets another reference;
+   * otherwise a new entry is registered as MissingOnDisk, which resolves to T::FALLBACK until reload(uuid) finds the
+   * cooked asset. For callers that fall back after a failed load (AssetManager::acquire_or_fallback). The handle's
+   * is_valid() is false while the entry is missing.
+   */
+  AssetHandle<T> acquire_missing(UUID uuid) {
+    auto it = cache.find(uuid);
+    if (it != cache.end()) {
+      uint32_t index = it->second;
+      assets[index].ref_count++;
+      return AssetHandle<T>(this, index, assets[index].generation);
     }
 
-    // I/O succeeded: now acquire/allocate an index safely
-    uint32_t index;
-    if (!free_indices.empty()) {
-      index = free_indices.back();
-      free_indices.pop_back();
-    } else {
-      index = static_cast<uint32_t>(assets.size());
-      assets.emplace_back();
-      uuids.emplace_back();
-    }
-
-    assets[index].asset = std::move(r_asset).value();
-    uuids[index] = uuid;
-    cache.try_emplace(uuids[index], index);
-    assets[index].ref_count = 1;
-
+    // The slot's asset is a default T{} (new, or reset by release()), and resolve() returns the fallback anyway
+    uint32_t index = allocate_slot(uuid);
+    assets[index].state = EAssetState::MissingOnDisk;
     return AssetHandle<T>(this, index, assets[index].generation);
   }
 
   Result<void> reload(UUID uuid) override {
     auto it = cache.find(uuid);
     if (it == cache.end()) {
-      return mole::fail("Asset not found");
+      return mole::fail(std::format("asset {} not found in pool", uuid.to_string()));
     }
 
     uint32_t index = it->second;
@@ -80,9 +88,8 @@ public:
     auto r_asset = load_asset_from_file(uuid);
     if (!r_asset) {
       assets[index].state = EAssetState::MissingOnDisk;
-      return mole::fail(r_asset.error());
     }
-    assets[index].asset = std::move(r_asset).value();
+    MOLE_TRY_ASSIGN(assets[index].asset, std::move(r_asset));
     assets[index].state = EAssetState::Loaded;
     assets[index].version++;
     return mole::ok();
@@ -90,16 +97,13 @@ public:
 
   Result<T> load_asset_from_file(UUID uuid) {
     auto r_read_bytes = read_asset_payload(file_system, uuid);
-    if (!r_read_bytes) {
-      if (contains(uuid)) {
-        mark_missing(uuid);
-      }
-
-      return mole::fail(r_read_bytes.error());
+    if (!r_read_bytes && contains(uuid)) {
+      mark_missing(uuid);
     }
+    MOLE_TRY_ASSIGN(std::vector<uint8_t> bytes, std::move(r_read_bytes), "asset {}", uuid.to_string());
 
     std::string filepath = "assets://" + uuid.to_string() + ".asset";
-    return parse_asset(filepath, std::move(r_read_bytes).value());
+    return parse_asset(filepath, std::move(bytes));
   }
 
   void mark_missing(UUID uuid) override {
@@ -186,6 +190,24 @@ private:
     uint32_t version = 0;
     EAssetState state = EAssetState::Loaded;
   };
+
+  /** @brief Takes a free slot (or appends one) for uuid with one reference and registers it in the cache. The caller sets the asset and state. */
+  uint32_t allocate_slot(UUID uuid) {
+    uint32_t index;
+    if (!free_indices.empty()) {
+      index = free_indices.back();
+      free_indices.pop_back();
+    } else {
+      index = static_cast<uint32_t>(assets.size());
+      assets.emplace_back();
+      uuids.emplace_back();
+    }
+
+    uuids[index] = uuid;
+    cache.try_emplace(uuids[index], index);
+    assets[index].ref_count = 1;
+    return index;
+  }
 
   std::vector<AssetSlot> assets;
   T fallback_asset = T::FALLBACK;

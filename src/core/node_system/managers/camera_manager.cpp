@@ -39,4 +39,4 @@ Result<Camera> CameraManager::get_camera(NodeID node_id) const {
   return cameras.find(node_id)->second;
 }
 
-} // namespace mole
+} // mole

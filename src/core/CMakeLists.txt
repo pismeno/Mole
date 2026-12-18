@@ -7,15 +7,27 @@ elseif (WIN32)
 endif()
 
 add_compile_definitions(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS=1)
+add_compile_options(${MOLE_COMPILE_OPTIONS})
 
-add_library(MoleUtils INTERFACE)
 
-target_sources(MoleUtils INTERFACE
+add_library(MoleUtils STATIC)
+
+target_sources(MoleUtils PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_read_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/json_write_reflector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/failure_format.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/first_failure.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/uuid.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/payload_utils.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/string_hash.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/result.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/first_failure.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/failure_format.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/string_hash.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/payload_utils.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/counter.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/uuid.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/creflector.hpp
@@ -23,7 +35,8 @@ target_sources(MoleUtils INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils/include/utils/slot_map.hpp
 )
 
-target_include_directories(MoleUtils INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/utils/include)
+target_include_directories(MoleUtils PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/utils/include "${CMAKE_SOURCE_DIR}/external/json/include")
+target_link_libraries(MoleUtils PUBLIC glm::glm)
 
 add_library(MoleOSAL STATIC)
 
@@ -37,12 +50,20 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/ifile_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/win32/win32_result.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/logger.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/console_sink.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/ilog_sink.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iwindow.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/iinputs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/input_codes.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ifile_system.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/os_context.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ilog_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/logger.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/console_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/win32_result.hpp
 )
 
 target_include_directories(MoleOSAL PUBLIC 
@@ -53,11 +74,11 @@ target_include_directories(MoleOSAL PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(MoleOSAL PUBLIC
         glm::glm
+        MoleUtils
 )
 
 target_link_libraries(MoleOSAL PRIVATE
         glfw
-        MoleUtils
 )
 
 add_library(MoleResources STATIC)
@@ -98,17 +119,21 @@ add_library(MoleNodeSystem STATIC)
 target_sources(MoleNodeSystem
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/render_gatherer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/material_gatherer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene_factory.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/drawable_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/transform_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/camera_manager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/inode_manager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/node.cpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/inode_resolver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/inode_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/cmanager_serializable.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/render_gatherer.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/material_gatherer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene_factory.hpp
@@ -136,7 +161,6 @@ add_library(MoleRendering STATIC)
 target_sources(MoleRendering
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/irenderer.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/metal/texture.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_renderer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_renderer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vk_mem_alloc.cpp
@@ -156,12 +180,14 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_pipeline_cache.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_material_handler.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_material_handler.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_result.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/vulkan_result.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/quad.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/combined_shader_key.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/combined_shader_key.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/render_batch.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/bindless_texture_registry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_reflector.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/packed_material_cache.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_packer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_buffer_allocator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_registry.cpp
@@ -172,10 +198,8 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/bindless_texture_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_shader_layout_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_shader_layout_registry.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/packed_material_cache.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_packer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_buffer_allocator.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/metal/texture.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/vertex.hpp
 )
 
@@ -183,6 +207,7 @@ target_compile_definitions(MoleRendering PRIVATE
         VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
         VULKAN_HPP_NO_EXCEPTIONS
         VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+        "VULKAN_HPP_ASSERT_ON_RESULT=(void)"
 )
 
 if(WIN32)
@@ -235,17 +260,7 @@ if (Vulkan_FOUND)
     target_link_libraries(MoleCore INTERFACE Vulkan::Vulkan)
 endif()
 
-if (APPLE)
-    target_link_libraries(MoleCore INTERFACE
-            "-framework Metal"
-            "-framework Foundation"
-            "-framework QuartzCore"
-            "-framework Cocoa"
-    )
-endif()
-
 target_include_directories(MoleCore INTERFACE
-        "${CMAKE_SOURCE_DIR}/external/metal-cpp"
         "${CMAKE_SOURCE_DIR}/external/glslang"
         "${CMAKE_SOURCE_DIR}/external/spirv-cross"
         "${CMAKE_SOURCE_DIR}/external"

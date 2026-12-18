@@ -7,6 +7,24 @@
 
 namespace mole {
 
+size_t ImageAsset::get_size_bytes() const noexcept {
+  return pixel_data.size();
+}
+
+size_t BinaryAsset::get_size_bytes() const noexcept {
+  return data.size();
+}
+
+size_t SceneAsset::get_size_bytes() const noexcept {
+  return payload.size();
+}
+
+std::string_view SceneAsset::as_string_view() const noexcept {
+  if (payload.empty()) return {};
+
+  return std::string_view(reinterpret_cast<const char*>(payload.data()), payload.size());
+}
+
 [[nodiscard]] const uint32_t* ShaderAsset::as_32bit_words() const noexcept {
   return reinterpret_cast<const uint32_t*>(data.data());
 }
@@ -169,7 +187,7 @@ const FragmentShaderAsset FragmentShaderAsset::FALLBACK = []() {
       0x00000002, 0x00030016, 0x00000006, 0x00000020, 0x00040017, 0x00000007, 0x00000006, 0x00000004, 0x00040020,
       0x00000008, 0x00000003, 0x00000007, 0x0004003b, 0x00000008, 0x00000009, 0x00000003, 0x0004002b, 0x00000006,
       0x0000000a, 0x3f800000, 0x0004002b, 0x00000006, 0x0000000b, 0x00000000, 0x0007002c, 0x00000007, 0x0000000c,
-      0x0000000a, 0x0000000b, 0x000a000a, 0x0000000a, 0x00050036, 0x00000002, 0x00000004, 0x00000000, 0x00000003,
+      0x0000000a, 0x0000000b, 0x0000000a, 0x0000000a, 0x00050036, 0x00000002, 0x00000004, 0x00000000, 0x00000003,
       0x000200f8, 0x00000005, 0x0003003e, 0x00000009, 0x0000000c, 0x000100fd, 0x00010038};
 
   const uint8_t* raw_bytes = reinterpret_cast<const uint8_t*>(fallback_frag);

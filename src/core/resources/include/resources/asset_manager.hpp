@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <string_view>
 #include <unordered_map>
@@ -15,7 +16,9 @@
 
 namespace mole {
 
+class Failure;
 class IFileSystem;
+class Logger;
 struct ResourcesContext;
 
 /**
@@ -31,26 +34,34 @@ public:
     auto* pool = get_pool<T>();
 
     if (pool->contains(uuid)) {
-      return pool->load(uuid);
+      MOLE_TRY_ASSIGN(AssetHandle<T> handle, pool->load(uuid), "asset {}", uuid.to_string());
+      return handle;
     }
 
     for (const auto& [type, other_pool] : asset_pools) {
       if (type != T::ASSET_TYPE && other_pool->contains(uuid)) {
-        return mole::fail("Requested asset type does not match the asset type stored in the active pool");
+        return mole::fail(std::format("asset {}: requested type {} does not match type {} of the active pool", uuid.to_string(), static_cast<int>(T::ASSET_TYPE), static_cast<int>(type)));
       }
     }
 
-    auto r_asset_header = read_asset_header("assets://" + uuid.to_string() + ".asset");
-    if (!r_asset_header) {
-      return mole::fail(r_asset_header.error());
-    }
-    AssetHeader header = std::move(r_asset_header).value();
+    MOLE_TRY_ASSIGN(AssetHeader header, read_asset_header("assets://" + uuid.to_string() + ".asset"), "asset {}", uuid.to_string());
 
     if (header.asset_type != T::ASSET_TYPE) {
-      return mole::fail("Requested asset type does not match the asset type stored in the physical asset header");
+      return mole::fail(std::format("asset {}: requested type {} does not match type {} in the asset header", uuid.to_string(), static_cast<int>(T::ASSET_TYPE), static_cast<int>(header.asset_type)));
     }
 
-    return pool->load(uuid);
+    MOLE_TRY_ASSIGN(AssetHandle<T> handle, pool->load(uuid), "asset {}", uuid.to_string());
+    return handle;
+  }
+
+  template <std::derived_from<Asset> T>
+  AssetHandle<T> acquire_or_fallback(UUID uuid) {
+    auto r_acquire = acquire<T>(uuid);
+    if (!r_acquire) {
+      log_fallback(r_acquire.failure(), uuid, T::ASSET_TYPE);
+      return get_pool<T>()->acquire_missing(uuid);
+    }
+    return std::move(r_acquire).value();
   }
 
   void unload(UUID uuid);
@@ -67,6 +78,9 @@ public:
     return reload(uuid, T::ASSET_TYPE);
   }
 
+  /** @brief Whether the pool of that type holds the asset, loaded or marked missing (so reload can refresh it). */
+  [[nodiscard]] bool contains(UUID uuid, EAssetType type) const;
+
   uint32_t get_version(UUID uuid);
   uint32_t get_version(UUID uuid, EAssetType type);
   template <std::derived_from<Asset> T>
@@ -77,11 +91,10 @@ public:
   /**
    * @return Result containing a unique pointer to the created manager, or an error.
    */
-  static Result<std::unique_ptr<AssetManager>> create(ResourcesContext& context);
+  static Result<std::unique_ptr<AssetManager>> create(const ResourcesContext& context);
 
 private:
-  AssetManager() = default;
-  Result<void> init(ResourcesContext& context);
+  explicit AssetManager(const ResourcesContext& context);
 
   /**
    * @return Pointer to the type-specific AssetPool, creating it if it does not yet exist.
@@ -98,10 +111,12 @@ private:
   }
 
   Result<AssetHeader> read_asset_header(std::string_view virtual_path);
+  void log_fallback(const Failure& failure, UUID uuid, EAssetType type) const;
 
   std::unordered_map<EAssetType, std::unique_ptr<IAssetPool>> asset_pools;
 
   IFileSystem* file_system;
+  Logger* logger;
 };
 
 } // mole

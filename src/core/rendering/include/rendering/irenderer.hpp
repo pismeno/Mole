@@ -78,7 +78,7 @@ public:
    * @brief Creates a presenter (swapchain) for `window`. Resizes are handled automatically.
    * The window must outlive the presenter: destroy the presenter first.
    */
-  virtual Result<PresenterID> create_presenter(const IWindow* window) = 0;
+  virtual Result<PresenterID> create_presenter(IWindow* window) = 0;
 
   /**
    * @brief Resizes an offscreen render target. Fails for presenter-owned RTs.
@@ -128,7 +128,7 @@ public:
   /**
    * @brief Factory method to create the specific implementation
    */
-  static Result<std::unique_ptr<IRenderer>> create(ERendererType type, RenderingContext& context);
+  static Result<std::unique_ptr<IRenderer>> create(ERendererType type, const RenderingContext& context);
 };
 
 } // mole

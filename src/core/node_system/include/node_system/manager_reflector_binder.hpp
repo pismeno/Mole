@@ -15,27 +15,27 @@ namespace mole {
 
 template<CReflector TReflector>
 class ManagerReflectorBinder {
- public:
+public:
    using ReflectFn = void (*)(INodeManager* mgr, NodeID node_id, TReflector& re, INodeResolver& resolver);
- 
+
    struct Entry {
      const char* type_id = nullptr;
      ReflectFn reflect = nullptr;
    };
-   
+
    template<typename... TManagers>
    explicit ManagerReflectorBinder(ManagerList<TManagers...>) {
      (bind<TManagers>(), ...);
    }
 
   [[nodiscard]] const Entry* get_entry(std::string_view type_id) const noexcept {
-    auto it = map_entries.find(std::string(type_id)); 
+    auto it = map_entries.find(std::string(type_id));
     if (it != map_entries.end()) {
       return &it->second;
     }
     return nullptr;
   }
- private:
+private:
   std::unordered_map<std::string, Entry> map_entries;
 
   template<typename T>

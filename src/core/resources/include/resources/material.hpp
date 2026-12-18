@@ -46,18 +46,16 @@ struct MaterialPropertyRecord {
     serialize(re, "name", name);
     serialize(re, "type", type);
     if constexpr (TReflector::is_writing()) {
-      std::visit(
-          [&](const auto& val) {
-            using T = std::decay_t<decltype(val)>;
-            if constexpr (std::is_same_v<T, int>) {
-              int32_t i = val;
-              serialize(re, "value", i);
-            } else {
-              auto copy = val;
-              serialize(re, "value", copy);
-            }
-          },
-          value);
+      std::visit([&](const auto& val) {
+        using T = std::decay_t<decltype(val)>;
+        if constexpr (std::is_same_v<T, int>) {
+          int32_t i = val;
+          serialize(re, "value", i);
+        } else {
+          auto copy = val;
+          serialize(re, "value", copy);
+        }
+      }, value);
     } else {
       switch (type) {
         case EMaterialPropertyType::Float: {

@@ -15,19 +15,19 @@
 
 #include "osal/iwindow.hpp"
 #include "rendering/vulkan/vulkan_context.hpp"
+#include "rendering/vulkan/vulkan_result.hpp"
 #include "rendering/vulkan/vulkan_swapchain.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
 
-VulkanPresenter::VulkanPresenter(const VulkanContext& vk_context, const IWindow* window)
-    : vk_context(&vk_context),
-      window(window) {}
+VulkanPresenter::VulkanPresenter(VulkanContext* vk_context, IWindow* window) :
+  window(window),
+  vk_context(vk_context) {}
 
 VulkanPresenter::~VulkanPresenter() = default;
 
-Result<std::unique_ptr<VulkanPresenter>> VulkanPresenter::create(const VulkanContext& vk_context,
-                                                                 const IWindow* window) {
+Result<std::unique_ptr<VulkanPresenter>> VulkanPresenter::create(VulkanContext* vk_context, IWindow* window) {
   assert(window && "VulkanPresenter requires a window");
   std::unique_ptr<VulkanPresenter> presenter(new VulkanPresenter(vk_context, window));
 
@@ -50,16 +50,19 @@ Result<void> VulkanPresenter::create_surface() {
   vk::Instance raw_instance = *vk_context->get_instance();
   auto vkr_surface = raw_instance.createWin32SurfaceKHR(create_info);
   if (vkr_surface.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to create Win32 surface");
+    return vk_fail(vkr_surface.result, "Failed to create Win32 surface");
   }
   surface = vk::raii::SurfaceKHR(vk_context->get_instance(), vkr_surface.value);
 #else
   return mole::fail("VulkanPresenter surface creation is only implemented for Windows");
 #endif
 
-  auto vkr_support =
-      vk_context->get_physical_device().getSurfaceSupportKHR(vk_context->get_graphics_queue_index(), *surface);
-  if (vkr_support.result != vk::Result::eSuccess || !vkr_support.value) {
+  auto vkr_support = vk_context->get_physical_device().getSurfaceSupportKHR(vk_context->get_graphics_queue_index(), *surface);
+
+  if (vkr_support.result != vk::Result::eSuccess) {
+    return vk_fail(vkr_support.result, "Failed to query surface present support");
+  }
+  if (!vkr_support.value) {
     return mole::fail("The graphics queue can't present to this window's surface");
   }
 
@@ -69,7 +72,7 @@ Result<void> VulkanPresenter::create_surface() {
 Result<void> VulkanPresenter::create_sync_objects() {
   for (vk::raii::Semaphore& semaphore : image_available) {
     auto vkr_semaphore = vk_context->get_logical_device().createSemaphore(vk::SemaphoreCreateInfo());
-    if (vkr_semaphore.result != vk::Result::eSuccess) return mole::fail("Failed to create image available semaphore");
+    if (vkr_semaphore.result != vk::Result::eSuccess) return vk_fail(vkr_semaphore.result, "Failed to create image available semaphore");
     semaphore = std::move(vkr_semaphore.value);
   }
   return mole::ok();
@@ -79,7 +82,7 @@ Result<void> VulkanPresenter::create_render_finished_semaphores() {
   render_finished.clear();
   for (size_t i = 0; i < swapchain->get_image_count(); i++) {
     auto vkr_semaphore = vk_context->get_logical_device().createSemaphore(vk::SemaphoreCreateInfo());
-    if (vkr_semaphore.result != vk::Result::eSuccess) return mole::fail("Failed to create render finished semaphore");
+    if (vkr_semaphore.result != vk::Result::eSuccess) return vk_fail(vkr_semaphore.result, "Failed to create render finished semaphore");
     render_finished.push_back(std::move(vkr_semaphore.value));
   }
   return mole::ok();
@@ -92,7 +95,7 @@ Result<bool> VulkanPresenter::ensure_swapchain() {
 
   auto vkr_caps = vk_context->get_physical_device().getSurfaceCapabilitiesKHR(*surface);
   if (vkr_caps.result != vk::Result::eSuccess) {
-    return mole::fail("Failed to query surface capabilities (surface lost?)");
+    return vk_fail(vkr_caps.result, "Failed to query surface capabilities (surface lost?)");
   }
   const vk::SurfaceCapabilitiesKHR& caps = vkr_caps.value;
 

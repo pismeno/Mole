@@ -13,7 +13,7 @@ namespace mole {
 class VulkanContext;
 
 class VulkanMemoryAllocator {
- public:
+public:
   ~VulkanMemoryAllocator() = default;
 
   Result<vma::raii::Buffer> create_buffer(vk::BufferUsageFlags usage, vk::DeviceSize size, const void* data = nullptr) const;
@@ -23,13 +23,12 @@ class VulkanMemoryAllocator {
     return create_buffer(usage, data.size_bytes(), data.data());
   }
 
-  inline const vma::raii::Allocator& get_allocator() const { return vma_allocator; }
+  [[nodiscard]] const vma::raii::Allocator& get_allocator() const;
 
-  static Result<std::unique_ptr<VulkanMemoryAllocator>> create(VulkanContext& vk_context);
- private:
+  static Result<std::unique_ptr<VulkanMemoryAllocator>> create(const VulkanContext& vk_context);
+
+private:
   explicit VulkanMemoryAllocator() = default;
-
-  Result<void> create_vma(VulkanContext& vk_context);
 
   vma::raii::Allocator vma_allocator = nullptr;
 };

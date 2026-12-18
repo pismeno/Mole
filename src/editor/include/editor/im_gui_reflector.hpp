@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,28 @@ struct AssetDragPayload {
   UUID uuid{};
   EAssetType type = EAssetType::Unkown;
 };
+
+/**
+ * @brief Accepts an asset dragged onto the last item if it has the given type, and returns its UUID once dropped.
+ * Call inside an open ImGuiDragDropTargetScope. Assets of other types are not accepted (no drop highlight).
+ */
+[[nodiscard]] std::optional<UUID> accept_asset_drop(EAssetType type);
+
+/** @brief What asset_ref_input reports about its UUID input. */
+struct AssetRefInputState {
+  /** @brief ref.uuid changed, by typing a complete UUID or by a drop. */
+  bool changed = false;
+  /** @brief The text input is being edited. */
+  bool active = false;
+  /** @brief The text input was just released after an edit. */
+  bool committed = false;
+};
+
+/**
+ * @brief The editor's asset reference field: a UUID text input that also accepts an asset of ref.type dragged onto it
+ * (e.g. from the asset browser), followed by the asset type. Edits ref.uuid in place.
+ */
+[[nodiscard]] AssetRefInputState asset_ref_input(const char* label, AssetRef& ref);
 
 /**
  * @brief Writing reflector that shows every reflected value as an ImGui widget.
@@ -53,11 +76,11 @@ public:
   void end_array();
 
   /** @brief Whether any widget changed its value this frame. */
-  [[nodiscard]] bool is_changed() const noexcept { return changed; }
+  [[nodiscard]] bool is_changed() const noexcept;
   /** @brief Whether any widget is being interacted with (e.g. dragged or typed into). */
-  [[nodiscard]] bool is_editing_active() const noexcept { return editing_active; }
+  [[nodiscard]] bool is_editing_active() const noexcept;
   /** @brief Whether an edit was finished this frame (widget deactivated after a change). */
-  [[nodiscard]] bool is_edit_committed() const noexcept { return edit_committed; }
+  [[nodiscard]] bool is_edit_committed() const noexcept;
 
 private:
   struct Scope {
@@ -67,13 +90,11 @@ private:
     uint32_t next_index = 0;
   };
 
-  [[nodiscard]] bool widgets_visible() const noexcept { return hidden_depth == 0; }
+  [[nodiscard]] bool widgets_visible() const noexcept;
   [[nodiscard]] std::string make_label(const char* name);
   void begin_scope(const char* name, bool is_array);
   void end_scope();
   void track_item(bool item_changed);
-  /** @brief Text input that only accepts a complete UUID (or empty for nil). Returns whether value changed. */
-  [[nodiscard]] bool uuid_input(const char* label, UUID& value);
 
   JsonWriteReflector json_writer;
   std::vector<Scope> scope_stack;

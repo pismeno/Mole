@@ -24,12 +24,13 @@
 
 namespace mole {
 
-SceneFactory::SceneFactory(const NodeSystemContext& context)
-    : context(&context),
-      asset_manager(context.resources_context->asset_manager),
-      material_pool(context.resources_context->material_pool),
-      file_system(context.resources_context->os_context->file_system),
-      manager_reflector_binder_factory(context.manager_reflector_binder_factory) {}
+SceneFactory::SceneFactory(const NodeSystemContext& context) :
+  context(&context),
+  asset_manager(context.resources_context->asset_manager),
+  material_pool(context.resources_context->material_pool),
+  file_system(context.resources_context->os_context->file_system),
+  logger(context.resources_context->os_context->logger),
+  manager_reflector_binder_factory(context.manager_reflector_binder_factory) {}
 
 SceneFactory::~SceneFactory() = default;
 
@@ -50,7 +51,7 @@ Result<std::unique_ptr<Scene>> SceneFactory::create_scene(const std::string& sce
     return mole::fail("Scene type '" + scene_type + "' is not registered.");
   }
 
-  auto scene = std::make_unique<Scene>(scene_type);
+  auto scene = std::make_unique<Scene>(logger, scene_type);
   SceneDefinition scene_definition = scene_def_it->second;
 
   for (auto& manager_name : scene_definition.managers) {
@@ -94,12 +95,7 @@ Result<std::unique_ptr<Scene>> SceneFactory::instantiate_scene(AssetHandle<Scene
   }
 
   JsonReadReflector reader(json);
-  auto r_scene = load_scene(reader);
-  if (!r_scene) {
-    return mole::fail(r_scene.error());
-  }
-
-  std::unique_ptr<Scene> scene = std::move(r_scene).value();
+  MOLE_TRY_ASSIGN(std::unique_ptr<Scene> scene, load_scene(reader), "scene {}", scene_asset.get_uuid().to_string());
   scene->set_source_asset(scene_asset);
   return scene;
 }
@@ -133,8 +129,7 @@ Result<void> SceneFactory::load_scene_definitions_from(const std::string_view de
         }
 
         if (manager_registry.find(manager_name.get<std::string>()) == manager_registry.end()) {
-          return mole::fail("Node definition 'managers' array contains unknown manager '" +
-                            manager_name.get<std::string>() + "' in source.");
+          return mole::fail("Node definition 'managers' array contains unknown manager '" + manager_name.get<std::string>() + "' in source.");
         }
       }
 
@@ -184,8 +179,7 @@ Result<void> SceneFactory::load_node_definitions_from(const std::string_view def
         }
 
         if (manager_registry.find(manager_name.get<std::string>()) == manager_registry.end()) {
-          return mole::fail("Node definition 'managers' array contains unknown manager '" +
-                            manager_name.get<std::string>() + "' in source.");
+          return mole::fail("Node definition 'managers' array contains unknown manager '" + manager_name.get<std::string>() + "' in source.");
         }
       }
 

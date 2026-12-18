@@ -13,6 +13,7 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "rendering/renderer_types.hpp"
+#include "rendering/vulkan/combined_shader_key.hpp"
 #include "rendering/vulkan/quad.hpp"
 #include "rendering/vulkan/render_batch.hpp"
 #include "rendering/vulkan/vulkan_context.hpp"
@@ -27,6 +28,7 @@ namespace mole {
 
 class AssetManager;
 class IWindow;
+class Logger;
 class MaterialPool;
 class VulkanMaterialHandler;
 class VulkanMemoryAllocator;
@@ -51,7 +53,7 @@ public:
   Result<void> end_frame() override;
 
   Result<RenderTargetID> create_render_target(const RenderTargetOptions& options) override;
-  Result<PresenterID> create_presenter(const IWindow* window) override;
+  Result<PresenterID> create_presenter(IWindow* window) override;
   Result<void> resize(RenderTargetID target, uint32_t width, uint32_t height) override;
   Result<void> destroy(RenderTargetID target) override;
   Result<void> destroy(PresenterID presenter) override;
@@ -65,12 +67,10 @@ public:
   [[nodiscard]] void* get_native_handle(PresenterID presenter) const override;
   [[nodiscard]] RendererBackendInfo get_backend_info() const override;
 
-  static Result<std::unique_ptr<VulkanRenderer>> create(RenderingContext& context);
+  static Result<std::unique_ptr<VulkanRenderer>> create(const RenderingContext& context);
 
 private:
   explicit VulkanRenderer(const RenderingContext& context);
-
-  Result<void> init(RenderingContext& context);
 
   struct FrameData {
     vk::raii::Fence in_flight_fence = nullptr;
@@ -98,6 +98,14 @@ private:
     std::unique_ptr<VulkanRenderTarget> render_target;
   };
 
+  /** @brief A pending command's sort key, resolved once per frame in build_batches. */
+  struct SortedCommand {
+    uint32_t z_index;
+    CombinedShaderKey shader_key;
+    MaterialID material_id;
+    uint32_t command_index;
+  };
+
   struct ActivePass {
     RenderTargetID target;
     vk::Image image;
@@ -118,16 +126,9 @@ private:
 
   [[nodiscard]] std::vector<MaterialID> get_needed_pass_materials();
 
-  void transition_image_layout(vk::raii::CommandBuffer& cmd_buffer, vk::Image image, vk::ImageLayout old_layout,
-                               vk::ImageLayout new_layout, vk::AccessFlags2 src_access_mask,
-                               vk::AccessFlags2 dst_access_mask, vk::PipelineStageFlags2 src_stage_mask,
-                               vk::PipelineStageFlags2 dst_stage_mask);
+  void transition_image_layout(vk::raii::CommandBuffer& cmd_buffer, vk::Image image, vk::ImageLayout old_layout, vk::ImageLayout new_layout, vk::AccessFlags2 src_access_mask, vk::AccessFlags2 dst_access_mask, vk::PipelineStageFlags2 src_stage_mask, vk::PipelineStageFlags2 dst_stage_mask);
 
-  // mole systems
-  AssetManager* asset_manager;
-  MaterialPool* material_pool;
-
-  std::unique_ptr<Counter> frames_rendered;
+  std::unique_ptr<Counter> frames_rendered = std::make_unique<Counter>();
   std::unique_ptr<VulkanContext> vk_context;
   std::unique_ptr<VulkanMemoryAllocator> memory_allocator;
   std::unique_ptr<VulkanMaterialHandler> material_handler;
@@ -155,9 +156,14 @@ private:
   size_t quad_cursor = 0;
 
   std::vector<RenderQuadCommand> pending_commands;
+  std::vector<SortedCommand> sorted_commands;
   std::vector<RenderBatch> batches;
   std::vector<Quad> quads;
   std::vector<MaterialID> batch_materials_pool;
+
+  AssetManager* asset_manager;
+  Logger* logger;
+  MaterialPool* material_pool;
 };
 
 } // mole
