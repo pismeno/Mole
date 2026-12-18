@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -74,8 +75,20 @@ public:
   Result<void> reload_from_source(UUID uuid);
   void reload_all_from_source();
 
-  Result<void> destroy(MaterialID material_id);
-  Result<void> destroy(UUID uuid);
+  /**
+   * @brief Marks `material_id` as used in the current sweep round. Unknown or stale IDs (e.g. `MaterialID::INVALID` on
+   * a drawable without a material) are ignored: there is nothing to keep alive.
+   */
+  void mark(MaterialID material_id);
+  /** @brief Marks every ID in `material_ids`; duplicates are fine. Same rules as `mark(MaterialID)`. */
+  void mark(std::span<const MaterialID> material_ids);
+  /**
+   * @brief Destroys every material that went unmarked for more than `max_missed_sweeps` sweeps, then starts the next
+   * round. Every root (all scenes and other holders of a MaterialID) must be marked since the previous sweep, or its
+   * materials count as unused. A new material counts as marked in the round it was added.
+   */
+  void sweep(uint32_t max_missed_sweeps);
+
   void clear();
 
   template <CReflector TReflector>
@@ -237,6 +250,7 @@ private:
   struct MaterialEntry {
     Material material{};
     uint32_t version{0};
+    uint32_t last_marked_sweep{0};
     UUID uuid{};
     AssetHandle<MaterialAsset> source_asset{};
     uint32_t synced_asset_version{0};
@@ -244,6 +258,7 @@ private:
 
   std::unordered_map<UUID, MaterialID> uuid_to_id;
   SlotMap<MaterialID, MaterialEntry> entries;
+  uint32_t current_sweep = 0;
 
   AssetManager* asset_manager;
 };

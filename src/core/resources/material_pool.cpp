@@ -2,10 +2,11 @@
 
 #include <cstdint>
 #include <functional>
-#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "resources/asset_types.hpp"
 #include "resources/material.hpp"
@@ -44,7 +45,8 @@ Result<MaterialID> MaterialPool::get_id(UUID uuid) const {
 MaterialID MaterialPool::add(Material material) {
   MaterialEntry entry{
     .material = std::move(material),
-    .version = 1
+    .version = 1,
+    .last_marked_sweep = current_sweep
   };
   return entries.insert(std::move(entry));
 }
@@ -60,6 +62,7 @@ Result<MaterialID> MaterialPool::add(const AssetHandle<MaterialAsset>& asset) {
   if (!uuid.is_nil()) {
     auto it = uuid_to_id.find(uuid);
     if (it != uuid_to_id.end() && is_valid(it->second)) {
+      mark(it->second);
       return it->second;
     }
   }
@@ -276,21 +279,35 @@ void MaterialPool::reload_all_from_source() {
   });
 }
 
-Result<void> MaterialPool::destroy(MaterialID material_id) {
-  std::optional<MaterialEntry> entry = entries.erase(material_id);
-  if (!entry) {
-    return mole::fail("MaterialID is invalid");
-  }
-  if (!entry->uuid.is_nil()) {
-    uuid_to_id.erase(entry->uuid);
-  }
-  return mole::ok();
+void MaterialPool::mark(MaterialID material_id) {
+  MaterialEntry* entry = entries.get(material_id);
+  // Documented normal path: an unknown or stale ID (no material assigned, or already swept) has nothing to keep alive
+  if (!entry) return;
+  entry->last_marked_sweep = current_sweep;
 }
 
-Result<void> MaterialPool::destroy(UUID uuid) {
-  MOLE_TRY_ASSIGN(MaterialID material_id, get_id(uuid), "material {}", uuid.to_string());
-  MOLE_TRY(destroy(material_id), "material {}", uuid.to_string());
-  return mole::ok();
+void MaterialPool::mark(std::span<const MaterialID> material_ids) {
+  for (MaterialID material_id : material_ids) {
+    mark(material_id);
+  }
+}
+
+void MaterialPool::sweep(uint32_t max_missed_sweeps) {
+  std::vector<MaterialID> unused;
+  entries.for_each([this, max_missed_sweeps, &unused](MaterialID material_id, const MaterialEntry& entry) {
+    if (current_sweep - entry.last_marked_sweep <= max_missed_sweeps) return;
+    unused.push_back(material_id);
+    auto it = uuid_to_id.find(entry.uuid);
+    if (it != uuid_to_id.end() && it->second == material_id) {
+      uuid_to_id.erase(it);
+    }
+  });
+
+  for (MaterialID material_id : unused) {
+    entries.erase(material_id);
+  }
+
+  current_sweep++;
 }
 
 void MaterialPool::clear() {

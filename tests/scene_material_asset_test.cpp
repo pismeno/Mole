@@ -718,6 +718,28 @@ TEST_CASE("MaterialPool: source asset binding, live sync and hot reloading") {
     CHECK_FALSE(pool.add(AssetHandle<MaterialAsset>{}).is_ok());
   }
 
+  SUBCASE("Adding an existing material again refreshes its sweep mark") {
+    AssetHandle<MaterialAsset> missing = mgr->acquire_or_fallback<MaterialAsset>(UUID::generate_v4());
+    auto r_id = pool.add(missing);
+    REQUIRE(r_id.is_ok());
+    MaterialID id = r_id.value();
+
+    // Unmarked through two sweeps: one more would destroy it
+    pool.sweep(1);
+    pool.sweep(1);
+    REQUIRE(pool.is_valid(id));
+
+    auto r_again = pool.add(missing);
+    REQUIRE(r_again.is_ok());
+    CHECK(r_again.value() == id);
+
+    pool.sweep(1);
+    pool.sweep(1);
+    CHECK(pool.is_valid(id));
+    pool.sweep(1);
+    CHECK_FALSE(pool.is_valid(id));
+  }
+
   std::filesystem::remove_all(temp_dir);
 }
 
