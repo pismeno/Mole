@@ -50,6 +50,7 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/ifile_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/win32/win32_result.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/logger.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/console_sink.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/ilog_sink.cpp
@@ -62,6 +63,7 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ilog_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/logger.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/console_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/win32_result.hpp
 )
 
 target_include_directories(MoleOSAL PUBLIC 

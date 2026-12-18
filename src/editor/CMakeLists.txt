@@ -163,8 +163,6 @@ if(WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/win32_file_dialogs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.hpp
     )
     target_link_libraries(MoleEditor PRIVATE ole32 shell32 uuid)
 endif()
