@@ -53,6 +53,7 @@ Result<void> render_tab(IEditorTab& tab, std::string_view name) {
 WorkspaceState::WorkspaceState(const EditorContext& context) :
   context(&context),
   asset_manager(context.resources_context->asset_manager),
+  material_pool(context.resources_context->material_pool),
   logger(context.os_context->logger) {}
 
 WorkspaceState::~WorkspaceState() {
@@ -196,6 +197,7 @@ void WorkspaceState::end_frame() {
   if (material_session) {
     material_session->end_frame();
   }
+  material_pool->sweep(144 * 60 * 10);
 }
 
 std::unique_ptr<IEditorState> WorkspaceState::take_next_state() { return nullptr; }

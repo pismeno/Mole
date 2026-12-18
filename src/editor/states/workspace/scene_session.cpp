@@ -28,6 +28,9 @@
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene_factory.hpp"
+#include "node_system/material_gatherer.hpp"
+#include "resources/resources_context.hpp"
+#include "resources/material_pool.hpp"
 #include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 
@@ -40,7 +43,9 @@ SceneSession::SceneSession(const EditorContext& context, ProjectAssets* project_
   command_timeline(command_timeline),
   asset_history(asset_history),
   editor_context(&context),
-  action_registry(context.action_registry) {}
+  action_registry(context.action_registry),
+  material_gatherer(context.node_system_context->material_gatherer),
+  material_pool(context.resources_context->material_pool) {}
 
 Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history, std::string scene_asset_path) {
   std::unique_ptr<SceneSession> session(new SceneSession(context, project_assets, command_timeline, asset_history));
@@ -79,6 +84,7 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
 
 void SceneSession::update() {
   scene_document->get_scene().update();
+  material_pool->mark(material_gatherer->gather_material_ids(scene_document->get_scene()));
 }
 
 void SceneSession::end_frame() {

@@ -20,6 +20,8 @@ class NodeOperations;
 class SceneDocument;
 class SceneSelection;
 struct EditorContext;
+class MaterialGatherer;
+class MaterialPool;
 
 /**
  * @brief Everything tied to one open scene (scene, selection, undo history, scene panels), created and replaced as a unit.
@@ -71,6 +73,8 @@ private:
 
   const EditorContext* editor_context;
   ActionRegistry* action_registry;
+  MaterialGatherer* material_gatherer;
+  MaterialPool* material_pool;
 };
 
 } // mole

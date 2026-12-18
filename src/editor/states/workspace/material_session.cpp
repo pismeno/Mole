@@ -72,6 +72,8 @@ void MaterialSession::update() {
   }
   if (r_version.value() == saved_version) return;
 
+  material_pool->mark(material_document->get_material_id());
+
   save();
 }
 
