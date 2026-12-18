@@ -19,8 +19,10 @@
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"
 #include "rendering/bindless_texture_registry.hpp"
+#include "rendering/material_packer.hpp"
+#include "rendering/material_shader_layout.hpp"
+#include "rendering/material_shader_layout_registry.hpp"
 #include "rendering/packed_material.hpp"
-#include "rendering/packed_material_cache.hpp"
 #include "rendering/rendering_context.hpp"
 #include "rendering/vulkan/vulkan_context.hpp"
 #include "rendering/vulkan/vulkan_memory_allocator.hpp"
@@ -43,9 +45,10 @@ VulkanMaterialHandler::VulkanMaterialHandler(VulkanContext* vk_context, VulkanMe
   vk_context(vk_context),
   memory_allocator(memory_allocator),
   bindless_texture_registry(context.bindless_texture_registry),
+  material_shader_layout_registry(context.material_shader_layout_registry),
+  material_packer(context.material_packer),
   material_pool(context.resources_context->material_pool),
   asset_manager(context.resources_context->asset_manager),
-  packed_material_cache(context.packed_material_cache),
   logger(context.resources_context->os_context->logger) {}
 
 Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(VulkanContext* vk_context, VulkanMemoryAllocator* memory_allocator, Counter* frames_rendered, const RenderingContext& context) {
@@ -57,6 +60,16 @@ Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(Vul
   MOLE_TRY(handler->create_default_sampler());
   MOLE_TRY(handler->create_command_pool());
   MOLE_TRY(handler->create_material_buffer());
+
+  // Unset texture slots of a packed material read the reserved index, so it must always hold a live texture. A null
+  // handle resolves to ImageAsset::FALLBACK, with a nil UUID and version 0, so make_texture_versions_current never
+  // replaces it, and no texture ID maps to the slot, so free_texture never frees it.
+  std::vector<TextureUploadPayload> default_texture_upload;
+  default_texture_upload.push_back(TextureUploadPayload{
+    .slot = BindlessTextureRegistry::DEFAULT_TEXTURE_INDEX,
+    .asset = AssetHandle<ImageAsset>{}
+  });
+  MOLE_TRY(handler->upload_textures_to_gpu(default_texture_upload), "default texture");
 
   return std::move(handler);
 }
@@ -534,7 +547,8 @@ Result<void> VulkanMaterialHandler::upload_material(const MaterialID& material_i
 
   MOLE_TRY_ASSIGN(uint32_t version, material_pool->get_version(material_id));
   MOLE_TRY_ASSIGN(const Material& material, material_pool->get(material_id));
-  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
+  MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_registry->get(material.fragment_shader), "material {}", material_id.id);
+  PackedMaterial packed_material = material_packer->pack(material, layout);
 
   if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
     return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));
@@ -586,7 +600,8 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
 
   MOLE_TRY_ASSIGN(uint32_t version, material_pool->get_version(material_id));
   MOLE_TRY_ASSIGN(const Material& material, material_pool->get(material_id));
-  MOLE_TRY_ASSIGN(PackedMaterial packed_material, packed_material_cache->get(material_id));
+  MOLE_TRY_ASSIGN(MaterialShaderLayout layout, material_shader_layout_registry->get(material.fragment_shader), "material {}", material_id.id);
+  PackedMaterial packed_material = material_packer->pack(material, layout);
 
   if (packed_material.data.size() > MAX_MATERIAL_SIZE) {
     return mole::fail(std::format("Packed material data is too large for VulkanMaterialHandler, it exceeds {} bytes", MAX_MATERIAL_SIZE));

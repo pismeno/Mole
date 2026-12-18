@@ -62,6 +62,8 @@ Result<std::unique_ptr<MaterialSession>> MaterialSession::create(const EditorCon
 }
 
 void MaterialSession::update() {
+  material_pool->mark(material_document->get_material_id());
+
   // Mid-drag the pool changes every frame; saving (and recooking) waits until the widget is released
   if (edit_in_progress) return;
 
@@ -71,8 +73,6 @@ void MaterialSession::update() {
     return;
   }
   if (r_version.value() == saved_version) return;
-
-  material_pool->mark(material_document->get_material_id());
 
   save();
 }

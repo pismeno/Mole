@@ -31,7 +31,6 @@ class MaterialPacker;
 class MaterialPool;
 class MaterialShaderLayoutReflector;
 class MaterialShaderLayoutRegistry;
-class PackedMaterialCache;
 class ProcessOrchestrator;
 class RenderGatherer;
 class MaterialGatherer;
@@ -77,7 +76,6 @@ private:
   std::unique_ptr<MaterialShaderLayoutReflector> material_shader_layout_reflector;
   std::unique_ptr<MaterialShaderLayoutRegistry> material_shader_layout_registry;
   std::unique_ptr<MaterialPacker> material_packer;
-  std::unique_ptr<PackedMaterialCache> packed_material_cache;
   std::unique_ptr<IWindow> window;
   std::unique_ptr<IFileDialogs> file_dialogs;
   std::unique_ptr<IDesktopShell> desktop_shell;

@@ -31,7 +31,6 @@
 #include "rendering/material_packer.hpp"
 #include "rendering/material_shader_layout_reflector.hpp"
 #include "rendering/material_shader_layout_registry.hpp"
-#include "rendering/packed_material_cache.hpp"
 #include "rendering/rendering_context.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/material.hpp"
@@ -146,9 +145,6 @@ Result<void> Editor::init_rendering_context() {
 
   material_packer = std::make_unique<MaterialPacker>(rendering_context);
   rendering_context.material_packer = material_packer.get();
-
-  packed_material_cache = std::make_unique<PackedMaterialCache>(rendering_context);
-  rendering_context.packed_material_cache = packed_material_cache.get();
 
   MOLE_TRY_ASSIGN(renderer, IRenderer::create(ERendererType::Vulkan, rendering_context));
   rendering_context.renderer = renderer.get();

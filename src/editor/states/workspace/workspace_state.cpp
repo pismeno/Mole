@@ -197,7 +197,7 @@ void WorkspaceState::end_frame() {
   if (material_session) {
     material_session->end_frame();
   }
-  material_pool->sweep(144 * 60 * 10);
+  material_pool->sweep(600);
 }
 
 std::unique_ptr<IEditorState> WorkspaceState::take_next_state() { return nullptr; }

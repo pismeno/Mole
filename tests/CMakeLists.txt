@@ -7,6 +7,7 @@ add_executable(MoleTests
         transform_manager_test.cpp
         material_pool_test.cpp
         material_packer_test.cpp
+        bindless_texture_registry_test.cpp
         material_shader_layout_reflector_test.cpp
         material_buffer_allocator_test.cpp
         file_system_test.cpp
