@@ -34,6 +34,7 @@ class MaterialShaderLayoutRegistry;
 class PackedMaterialCache;
 class ProcessOrchestrator;
 class RenderGatherer;
+class MaterialGatherer;
 class Scene;
 class SceneFactory;
 
@@ -83,6 +84,7 @@ private:
   std::unique_ptr<IRenderer> renderer;
   std::unique_ptr<SceneFactory> scene_factory;
   std::unique_ptr<RenderGatherer> render_gatherer;
+  std::unique_ptr<MaterialGatherer> material_gatherer;
   std::unique_ptr<ProcessOrchestrator> process_orchestrator;
   std::unique_ptr<ManagerReflectorBinderFactory<EngineManagers>> manager_reflector_binder_factory;
   std::unique_ptr<IImGuiBridge> im_gui_bridge;
