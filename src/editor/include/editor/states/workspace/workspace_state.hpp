@@ -26,6 +26,7 @@ class IEditorPanel;
 class IEditorTab;
 class ImGuiWorkspaceModals;
 class AssetManager;
+class MaterialPool;
 class Logger;
 class MaterialSession;
 class SceneSession;
@@ -87,6 +88,7 @@ private:
 
   const EditorContext* context;
   AssetManager* asset_manager;
+  MaterialPool* material_pool;
   Logger* logger;
 };
 

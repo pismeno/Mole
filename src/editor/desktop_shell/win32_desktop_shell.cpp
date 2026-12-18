@@ -13,7 +13,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
-#include "editor/win32/win32_result.hpp"
+#include "osal/win32_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {

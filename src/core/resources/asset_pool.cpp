@@ -13,6 +13,8 @@
 #include "osal/ifile_system.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/asset_types.hpp"
+#include "resources/material_pool.hpp"
+#include "resources/material_types.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/payload_utils.hpp"
 #include "utils/result.hpp"

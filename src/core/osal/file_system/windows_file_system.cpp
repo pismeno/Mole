@@ -11,6 +11,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
+#include "osal/win32_result.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
@@ -134,12 +135,14 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_bytes(std::string_view path
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for reading: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to open file for reading: {}", resolved.string()));
   }
 
   LARGE_INTEGER file_size;
   if (!GetFileSizeEx(file.get(), &file_size)) {
-    return fail("Failed to get file size: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to get file size: {}", resolved.string()));
   }
 
   if (file_size.QuadPart > UINT32_MAX) {
@@ -151,7 +154,8 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_bytes(std::string_view path
 
   DWORD bytes_read = 0;
   if (!ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &bytes_read, nullptr)) {
-    return fail("Failed to read file contents: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to read file contents: {}", resolved.string()));
   }
 
   if (bytes_read != buffer.size()) {
@@ -169,7 +173,8 @@ Result<void> WindowsFileSystem::write_bytes(std::string_view path, const std::ve
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for writing: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to open file for writing: {}", resolved.string()));
   }
 
   if (data.size() > UINT32_MAX) {
@@ -178,7 +183,8 @@ Result<void> WindowsFileSystem::write_bytes(std::string_view path, const std::ve
 
   DWORD bytes_written = 0;
   if (!WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &bytes_written, nullptr)) {
-    return fail("Failed to write to file: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to write to file: {}", resolved.string()));
   }
 
   if (bytes_written != data.size()) {
@@ -196,7 +202,8 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to open file for chunk reading: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to open file for chunk reading: {}", resolved.string()));
   }
 
   // Windows ReadFile takes a DWORD (32-bit unsigned int) for the number of bytes to read
@@ -208,7 +215,8 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
   LARGE_INTEGER li_offset;
   li_offset.QuadPart = static_cast<LONGLONG>(offset);
   if (!SetFilePointerEx(file.get(), li_offset, nullptr, FILE_BEGIN)) {
-    return fail("Failed to seek to offset in file: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to seek to offset in file: {}", resolved.string()));
   }
 
   std::vector<uint8_t> buffer;
@@ -221,7 +229,8 @@ Result<std::vector<uint8_t>> WindowsFileSystem::read_chunk(std::string_view path
 
   DWORD bytes_read = 0;
   if (!ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &bytes_read, nullptr)) {
-    return fail("Failed to read chunk from file: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to read chunk from file: {}", resolved.string()));
   }
 
   // If we read past the end of the file, shrink the buffer to the actual bytes read
@@ -239,19 +248,22 @@ Result<void> WindowsFileSystem::remove(std::string_view virtual_path) {
   DWORD attributes = GetFileAttributesW(wpath.c_str());
 
   if (attributes == INVALID_FILE_ATTRIBUTES) {
-    return fail("Failed to remove, path does not exist: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to remove, path does not exist: {}", resolved.string()));
   }
 
   if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
     if (!RemoveDirectoryW(wpath.c_str())) {
-      return fail("Failed to remove directory: " + resolved.string());
+      DWORD error = GetLastError();
+      return win32_fail(error, std::format("Failed to remove directory: {}", resolved.string()));
     }
   } else {
     if (attributes & FILE_ATTRIBUTE_READONLY) {
       SetFileAttributesW(wpath.c_str(), attributes & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
     }
     if (!DeleteFileW(wpath.c_str())) {
-      return fail("Failed to delete file: " + resolved.string());
+      DWORD error = GetLastError();
+      return win32_fail(error, std::format("Failed to delete file: {}", resolved.string()));
     }
   }
 
@@ -266,7 +278,8 @@ Result<void> WindowsFileSystem::make_file(std::string_view virtual_path) {
   scoped_win32_handle file(CreateFileW(wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.is_valid()) {
-    return fail("Failed to create file: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to create file: {}", resolved.string()));
   }
 
   return ok();
@@ -278,7 +291,8 @@ Result<void> WindowsFileSystem::rename(std::string_view from_virtual_path, std::
 
   // No MOVEFILE_REPLACE_EXISTING (an existing destination fails) and no MOVEFILE_COPY_ALLOWED (same volume only)
   if (!MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), 0)) {
-    return fail(std::format("Failed to rename '{}' to '{}' (Win32 error {})", from.string(), to.string(), GetLastError()));
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to rename '{}' to '{}'", from.string(), to.string()));
   }
 
   return ok();
@@ -349,8 +363,9 @@ Result<std::vector<DirEntry>> WindowsFileSystem::list_dir(std::string_view virtu
   WIN32_FIND_DATAW data;
   scoped_find_handle find(FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH));
   if (find.get() == INVALID_HANDLE_VALUE) {
-    if (GetLastError() == ERROR_FILE_NOT_FOUND) return entries;
-    return fail("Failed to list directory: " + resolved.string());
+    DWORD error = GetLastError();
+    if (error == ERROR_FILE_NOT_FOUND) return entries;
+    return win32_fail(error, std::format("Failed to list directory: {}", resolved.string()));
   }
 
   do {
@@ -373,8 +388,9 @@ Result<std::vector<DirEntry>> WindowsFileSystem::list_dir(std::string_view virtu
     });
   } while (FindNextFileW(find.get(), &data));
 
-  if (GetLastError() != ERROR_NO_MORE_FILES) {
-    return fail("Failed to list directory: " + resolved.string());
+  DWORD error = GetLastError();
+  if (error != ERROR_NO_MORE_FILES) {
+    return win32_fail(error, std::format("Failed to list directory: {}", resolved.string()));
   }
 
   return entries;
@@ -387,7 +403,8 @@ Result<uint64_t> WindowsFileSystem::get_file_size(std::string_view path) const {
   WIN32_FILE_ATTRIBUTE_DATA file_info;
 
   if (!GetFileAttributesExW(wpath.c_str(), GetFileExInfoStandard, &file_info)) {
-    return fail("Failed to get file attributes: " + resolved.string());
+    DWORD error = GetLastError();
+    return win32_fail(error, std::format("Failed to get file attributes: {}", resolved.string()));
   }
 
   LARGE_INTEGER size;

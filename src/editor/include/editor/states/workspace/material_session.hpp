@@ -36,7 +36,7 @@ public:
   static Result<std::unique_ptr<MaterialSession>> create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, std::string material_asset_path);
   ~MaterialSession() override;
 
-  /** @brief Auto-saves when the material changed since the last save and no widget is being edited. */
+  /** @brief Keeps the material alive in the pool and auto-saves it through save_if_changed() unless a widget is being edited. */
   void update() override;
   void end_frame() override;
 
@@ -59,14 +59,14 @@ public:
 
   [[nodiscard]] const MaterialDocument& get_document() const;
 
-  /** @brief Saves now, whether or not anything changed; for closing or replacing the tab. Failures are logged. */
-  void save_now();
+  /**
+   * @brief Saves when the pool entry changed since the last save. Called every frame by update() (except mid-drag), and by
+   * WorkspaceState before closing or replacing the tab. A failed save is logged and retried on the next edit.
+   */
+  void save_if_changed();
 
 private:
   explicit MaterialSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline);
-
-  /** @brief Saves and logs a failure; saved_version is updated either way, so a failed save isn't retried every frame. */
-  void save();
 
   std::unique_ptr<MaterialDocument> material_document;
   std::unique_ptr<CommandHistory> command_history;

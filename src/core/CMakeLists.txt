@@ -50,6 +50,7 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/ifile_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/file_system/windows_file_system.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/win32/win32_result.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/logger.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/console_sink.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/logging/ilog_sink.cpp
@@ -62,6 +63,7 @@ target_sources(MoleOSAL
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/ilog_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/logger.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/console_sink.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/osal/include/osal/win32_result.hpp
 )
 
 target_include_directories(MoleOSAL PUBLIC 
@@ -117,6 +119,7 @@ add_library(MoleNodeSystem STATIC)
 target_sources(MoleNodeSystem
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/render_gatherer.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/material_gatherer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/scene_factory.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/drawable_manager.cpp
@@ -130,6 +133,7 @@ target_sources(MoleNodeSystem
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/cmanager_serializable.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/render_gatherer.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/material_gatherer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/node_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/scene_factory.hpp
@@ -184,7 +188,6 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/vulkan/render_batch.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/bindless_texture_registry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_reflector.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/packed_material_cache.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_packer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_buffer_allocator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/material_shader_layout_registry.cpp
@@ -195,7 +198,6 @@ target_sources(MoleRendering
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/bindless_texture_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_shader_layout_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_shader_layout_registry.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/packed_material_cache.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_packer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/material_buffer_allocator.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/rendering/include/rendering/vertex.hpp
@@ -205,6 +207,7 @@ target_compile_definitions(MoleRendering PRIVATE
         VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
         VULKAN_HPP_NO_EXCEPTIONS
         VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+        "VULKAN_HPP_ASSERT_ON_RESULT=(void)"
 )
 
 if(WIN32)

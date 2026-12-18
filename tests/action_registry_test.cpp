@@ -13,7 +13,6 @@
 #include "editor/actions/asset_actions.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
-#include "editor/actions/scene_actions.hpp"
 #include "editor/states/workspace/asset_tree.hpp"
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/command_timeline.hpp"
@@ -174,7 +173,7 @@ TEST_CASE("ActionRegistry: create registers every built-in action") {
   REQUIRE(r_registry.is_ok());
   std::unique_ptr<ActionRegistry> registry = std::move(r_registry).value();
 
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE, SCENE_SAVE, ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE, ASSET_SCENE_OPEN}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE, ASSET_FILE_OPEN, ASSET_FILE_RENAME, ASSET_FILE_DELETE, ASSET_SCENE_OPEN}) {
     auto r_action = registry->find(id);
     REQUIRE(r_action.is_ok());
     CHECK(r_action.value().get().id == id);
@@ -206,7 +205,7 @@ TEST_CASE("ActionRegistry: scene actions are disabled without a scene") {
     .project_assets = nullptr,
     .node = node
   };
-  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE, SCENE_SAVE}) {
+  for (std::string_view id : {EDIT_UNDO, EDIT_REDO, NODE_ADD, NODE_DELETE}) {
     CAPTURE(id);
     CHECK(!f.registry->is_action_enabled(id, action_context));
     REQUIRE(f.registry->queue_action(id, action_context).is_ok());

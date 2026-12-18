@@ -9,6 +9,7 @@ struct ResourcesContext;
 
 class SceneFactory;
 class RenderGatherer;
+class MaterialGatherer;
 
 /**
  * @brief Context for the node system layer.
@@ -18,6 +19,7 @@ struct NodeSystemContext {
 
   SceneFactory* scene_factory;
   RenderGatherer* render_gatherer;
+  MaterialGatherer* material_gatherer;
   ManagerReflectorBinderFactory<EngineManagers>* manager_reflector_binder_factory;
 };
 

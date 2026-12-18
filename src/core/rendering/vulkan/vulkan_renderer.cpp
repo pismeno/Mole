@@ -596,10 +596,15 @@ Result<void> VulkanRenderer::end_frame() {
   acquired_presenters.clear();
 
   frames_rendered->count++;
-  material_handler->free_unused_materials();
+  auto r_free = material_handler->free_unused_materials();
   move_to_next_frame();
 
-  if (fatal_error) return mole::fail(*fatal_error);
+  if (fatal_error) {
+    // The present failure is the root cause; a failed free after it (e.g. the same lost device) is only logged
+    if (!r_free) logger->error(r_free.failure(), "Failed to free unused materials");
+    return mole::fail(*fatal_error);
+  }
+  MOLE_TRY(std::move(r_free), "freeing unused materials");
   return mole::ok();
 }
 

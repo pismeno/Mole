@@ -17,7 +17,7 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
-#include "editor/win32/win32_result.hpp"
+#include "osal/win32_result.hpp"
 #include "utils/failure.hpp"
 #include "utils/result.hpp"
 

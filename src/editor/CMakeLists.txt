@@ -59,7 +59,6 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/action_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/edit_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/node_actions.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/scene_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/actions/asset_actions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/editor_log_sink.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/im_gui_workspace_modals.hpp
@@ -104,7 +103,6 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/action_registry.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/edit_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/node_actions.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/actions/scene_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/asset_actions.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_log_sink.cpp
@@ -163,8 +161,6 @@ if(WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/file_dialogs/win32_file_dialogs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/desktop_shell/win32_desktop_shell.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/win32/win32_result.hpp
     )
     target_link_libraries(MoleEditor PRIVATE ole32 shell32 uuid)
 endif()

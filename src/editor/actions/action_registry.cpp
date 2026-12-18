@@ -13,7 +13,6 @@
 #include "editor/actions/asset_actions.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
-#include "editor/actions/scene_actions.hpp"
 #include "editor/editor_context.hpp"
 #include "osal/logger.hpp"
 #include "osal/os_context.hpp"
@@ -29,7 +28,6 @@ Result<std::unique_ptr<ActionRegistry>> ActionRegistry::create(const EditorConte
 
   MOLE_TRY(registry->register_actions(get_edit_actions()), "Failed to register edit actions");
   MOLE_TRY(registry->register_actions(get_node_actions()), "Failed to register node actions");
-  MOLE_TRY(registry->register_actions(get_scene_actions()), "Failed to register scene actions");
   MOLE_TRY(registry->register_actions(get_asset_actions()), "Failed to register asset actions");
 
   return std::move(registry);

@@ -44,7 +44,6 @@ struct PackerFixture {
     .material_shader_layout_registry = nullptr,
     .bindless_texture_registry = &registry,
     .material_packer = nullptr,
-    .packed_material_cache = nullptr,
     .renderer = nullptr
   };
 };
@@ -176,8 +175,8 @@ TEST_CASE("MaterialPacker skips a texture in a non-4-byte slot") {
 
   REQUIRE(baked_bytes.size() == 16);
   CHECK(all_zero(baked_bytes, 0, 16));
-  // A null handle would get bindless index 0, so the zero bytes alone don't prove the skip: the texture must not have
-  // been registered at all
+  // Zero bytes are also the reserved default texture index, so they alone don't prove the skip: the texture must not
+  // have been registered at all
   CHECK_FALSE(fixture.registry.get_existing_index(texture.get_packed_id()).is_ok());
 }
 

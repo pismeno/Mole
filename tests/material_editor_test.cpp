@@ -102,7 +102,10 @@ TEST_CASE("EditMaterialCommand: execute, undo and redo swap whole materials") {
 TEST_CASE("EditMaterialCommand: fails when the material is gone") {
   Fixture f;
   const Material before = f.current();
-  REQUIRE(f.pool.destroy(f.id).is_ok());
+  // Never marked, so the second sweep collects it
+  f.pool.sweep(0);
+  f.pool.sweep(0);
+  REQUIRE_FALSE(f.pool.is_valid(f.id));
 
   EditMaterialCommand command(&f.pool, f.uuid, before, before);
   CHECK_FALSE(command.execute().is_ok());

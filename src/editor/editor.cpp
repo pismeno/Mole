@@ -16,6 +16,7 @@
 #include "editor/states/project_selection_state.hpp"
 #include "editor/subprocess.hpp"
 #include "node_system/engine_managers.hpp"
+#include "node_system/material_gatherer.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/render_gatherer.hpp"
 #include "node_system/scene_factory.hpp"
@@ -30,7 +31,6 @@
 #include "rendering/material_packer.hpp"
 #include "rendering/material_shader_layout_reflector.hpp"
 #include "rendering/material_shader_layout_registry.hpp"
-#include "rendering/packed_material_cache.hpp"
 #include "rendering/rendering_context.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/material.hpp"
@@ -107,17 +107,19 @@ Result<void> Editor::init_resources_context() {
   material_pool = std::make_unique<MaterialPool>(resources_context);
   resources_context.material_pool = material_pool.get();
 
-  render_gatherer = std::make_unique<RenderGatherer>();
-
   return mole::ok();
 }
 
 Result<void> Editor::init_node_system_context() {
   manager_reflector_binder_factory = std::make_unique<ManagerReflectorBinderFactory<EngineManagers>>();
 
+  render_gatherer = std::make_unique<RenderGatherer>();
+  material_gatherer = std::make_unique<MaterialGatherer>();
+  
   node_system_context = {
       .resources_context = &resources_context,
       .render_gatherer = render_gatherer.get(),
+      .material_gatherer = material_gatherer.get(),
       .manager_reflector_binder_factory = manager_reflector_binder_factory.get(),
   };
 
@@ -143,9 +145,6 @@ Result<void> Editor::init_rendering_context() {
 
   material_packer = std::make_unique<MaterialPacker>(rendering_context);
   rendering_context.material_packer = material_packer.get();
-
-  packed_material_cache = std::make_unique<PackedMaterialCache>(rendering_context);
-  rendering_context.packed_material_cache = packed_material_cache.get();
 
   MOLE_TRY_ASSIGN(renderer, IRenderer::create(ERendererType::Vulkan, rendering_context));
   rendering_context.renderer = renderer.get();

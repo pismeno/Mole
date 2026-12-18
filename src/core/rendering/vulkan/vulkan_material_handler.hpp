@@ -22,8 +22,9 @@ namespace mole {
 class AssetManager;
 class BindlessTextureRegistry;
 class Logger;
+class MaterialPacker;
 class MaterialPool;
-class PackedMaterialCache;
+class MaterialShaderLayoutRegistry;
 class VulkanContext;
 class VulkanMemoryAllocator;
 struct RenderingContext;
@@ -32,7 +33,7 @@ class VulkanMaterialHandler {
 public:
   static inline constexpr size_t MATERIAL_BUFFER_SIZE = 128 * 1000;
   static inline constexpr size_t MAX_MATERIAL_SIZE = 128;
-  static inline constexpr uint64_t FREE_MATERIAL_AFTER_FRAMES = 144 * 60;
+  static inline constexpr uint64_t FREE_MATERIAL_AFTER_FRAMES = 300;
 
   ~VulkanMaterialHandler() = default;
 
@@ -42,7 +43,11 @@ public:
    * only Vulkan failures are returned.
    */
   Result<void> prepare_materials(std::vector<MaterialID> material_ids);
-  void free_unused_materials();
+  /**
+   * @brief Frees the GPU copies of materials unused for FREE_MATERIAL_AFTER_FRAMES, then the textures nothing references
+   * anymore. Only Vulkan failures are returned.
+   */
+  Result<void> free_unused_materials();
 
   [[nodiscard]] const vk::raii::DescriptorSetLayout& get_descriptor_set_layout() const;
   [[nodiscard]] const vk::raii::DescriptorSet& get_descriptor_set() const;
@@ -100,7 +105,11 @@ private:
   void remove_texture_reference(uint64_t texture_id);
 
   void free_material(const MaterialID& material_id);
-  void free_texture(uint64_t texture_id);
+  /**
+   * @brief Waits for the GPU once, then destroys every released texture that wasn't referenced again, points its slot
+   * at the default texture, and returns the slot to the registry.
+   */
+  Result<void> free_released_textures();
 
   vk::raii::DescriptorSetLayout descriptor_set_layout = nullptr;
   vk::raii::DescriptorPool descriptor_pool = nullptr;
@@ -115,6 +124,8 @@ private:
   // Keeps textures alive; indexed by their bindless slot index
   std::vector<GpuTexture> allocated_textures;
   std::unordered_map<uint64_t, uint32_t> texture_ref_counts;
+  // Textures whose last reference was dropped; freed in free_released_textures once the GPU is idle
+  std::vector<uint64_t> released_textures;
 
   std::unordered_map<MaterialID, GpuMaterial> allocated_materials;
   MaterialBufferAllocator material_allocator{MATERIAL_BUFFER_SIZE};
@@ -124,9 +135,10 @@ private:
   VulkanContext* vk_context;
   VulkanMemoryAllocator* memory_allocator;
   BindlessTextureRegistry* bindless_texture_registry;
+  MaterialShaderLayoutRegistry* material_shader_layout_registry;
+  MaterialPacker* material_packer;
   MaterialPool* material_pool;
   AssetManager* asset_manager;
-  PackedMaterialCache* packed_material_cache;
   Logger* logger;
 };
 

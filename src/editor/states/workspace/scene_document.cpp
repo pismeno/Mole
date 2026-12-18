@@ -1,5 +1,6 @@
 #include "editor/states/workspace/scene_document.hpp"
 
+#include <format>
 #include <memory>
 #include <string>
 #include <utility>
@@ -17,6 +18,7 @@
 #include "resources/resources_context.hpp"
 #include "utils/json_reflector.hpp"
 #include "utils/result.hpp"
+#include "utils/uuid.hpp"
 
 namespace mole {
 
@@ -28,8 +30,8 @@ SceneDocument::~SceneDocument() = default;
 
 Result<std::unique_ptr<SceneDocument>> SceneDocument::create(const EditorContext& context, std::string scene_asset_path, ProjectAssets* project_assets) {
   std::unique_ptr<SceneDocument> document(new SceneDocument(context, project_assets));
-  MOLE_TRY_ASSIGN(UUID scene_uuid, project_assets->resolve<SceneAsset>(scene_asset_path));
-  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, context.resources_context->asset_manager->acquire<SceneAsset>(scene_uuid), "scene {}", scene_asset_path);
+  MOLE_TRY_ASSIGN(document->uuid, project_assets->resolve<SceneAsset>(scene_asset_path));
+  MOLE_TRY_ASSIGN(AssetHandle<SceneAsset> scene_asset, context.resources_context->asset_manager->acquire<SceneAsset>(document->uuid), "scene {}", scene_asset_path);
   // A missing cooked asset resolves to SceneAsset::FALLBACK ("{}"), whose empty scene_type fails here, so save() can never overwrite a real file with an empty scene
   MOLE_TRY_ASSIGN(document->scene, document->scene_factory->instantiate_scene(std::move(scene_asset)), "scene {}", scene_asset_path);
   document->relative_asset_path = std::move(scene_asset_path);
@@ -46,6 +48,12 @@ Scene& SceneDocument::get_scene() {
 }
 
 Result<void> SceneDocument::save() const {
+  // A rename or delete in the asset browser while the scene is open must never write a new file without a .meta
+  MOLE_TRY_ASSIGN(UUID current_uuid, project_assets->resolve<SceneAsset>(relative_asset_path), "scene {}", relative_asset_path);
+  if (current_uuid != uuid) {
+    return mole::fail(std::format("Scene {} was moved or deleted; not saving", relative_asset_path));
+  }
+
   nlohmann::json json;
   JsonWriteReflector writer(json);
   MOLE_TRY(scene_factory->save_scene(writer, *scene), "scene {}", relative_asset_path);

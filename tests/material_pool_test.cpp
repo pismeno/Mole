@@ -13,6 +13,16 @@
 
 using namespace mole;
 
+namespace {
+
+/** @brief Destroys every material in `pool` by sweeping twice without marking (the first sweep is a new entry's grace). */
+void sweep_all_unmarked(MaterialPool& pool) {
+  pool.sweep(0);
+  pool.sweep(0);
+}
+
+} // anonymous
+
 TEST_CASE("MaterialPool: Basic Add and Validity") {
   ResourcesContext res_ctx;
   MaterialPool pool(res_ctx);
@@ -53,9 +63,9 @@ TEST_CASE("MaterialPool: get returns the material by reference") {
     CHECK(std::get<float>(r_material.value().get().properties.at("roughness")) == 0.25f);
   }
 
-  SUBCASE("get fails for invalid and destroyed IDs") {
+  SUBCASE("get fails for invalid and swept IDs") {
     CHECK_FALSE(pool.get(MaterialID::INVALID).is_ok());
-    REQUIRE(pool.destroy(id).is_ok());
+    sweep_all_unmarked(pool);
     CHECK_FALSE(pool.get(id).is_ok());
   }
 
@@ -107,7 +117,7 @@ TEST_CASE("MaterialPool: Version increases on set_property and mutators") {
   }
 }
 
-TEST_CASE("MaterialPool: Generations behave correctly on destroy/reuse") {
+TEST_CASE("MaterialPool: Generations behave correctly on sweep/reuse") {
   ResourcesContext res_ctx;
   MaterialPool pool(res_ctx);
   Material mat;
@@ -115,13 +125,10 @@ TEST_CASE("MaterialPool: Generations behave correctly on destroy/reuse") {
   MaterialID id1 = pool.add(std::move(mat));
   CHECK(pool.is_valid(id1));
 
-  REQUIRE(pool.destroy(id1).is_ok());
+  sweep_all_unmarked(pool);
 
   // The old ID should now be strictly invalid
   CHECK_FALSE(pool.is_valid(id1));
-
-  // Destroying already destroyed material fails
-  CHECK_FALSE(pool.destroy(id1).is_ok());
 
   // Adding a new material should reuse the slot but bump the generation
   MaterialID id2 = pool.add(Material{});
@@ -215,8 +222,88 @@ TEST_CASE("MaterialPool: replace") {
 
   SUBCASE("fails for an invalid ID") {
     CHECK_FALSE(pool.replace(MaterialID::INVALID, Material{}).is_ok());
-    REQUIRE(pool.destroy(id).is_ok());
+    sweep_all_unmarked(pool);
+    REQUIRE_FALSE(pool.is_valid(id));
     CHECK_FALSE(pool.replace(id, Material{}).is_ok());
+  }
+}
+
+TEST_CASE("MaterialPool: mark and sweep") {
+  ResourcesContext res_ctx;
+  MaterialPool pool(res_ctx);
+
+  SUBCASE("mark ignores invalid and stale IDs") {
+    MaterialID id = pool.add(Material{});
+    sweep_all_unmarked(pool);
+    REQUIRE_FALSE(pool.is_valid(id));
+    pool.mark(MaterialID::INVALID);
+    pool.mark(id);
+    MaterialID ids[] = {
+      MaterialID::INVALID,
+      id,
+      MaterialID::from(999, 0)
+    };
+    pool.mark(ids);
+    CHECK_FALSE(pool.is_valid(id));
+  }
+
+  SUBCASE("a new material survives its first sweep unmarked") {
+    MaterialID id = pool.add(Material{});
+    pool.sweep(0);
+    CHECK(pool.is_valid(id));
+    pool.sweep(0);
+    CHECK_FALSE(pool.is_valid(id));
+  }
+
+  SUBCASE("an unmarked material survives max_missed_sweeps sweeps and dies on the next") {
+    MaterialID id = pool.add(Material{});
+    pool.sweep(2); // round it was added in
+    pool.sweep(2);
+    pool.sweep(2);
+    CHECK(pool.is_valid(id));
+    pool.sweep(2);
+    CHECK_FALSE(pool.is_valid(id));
+  }
+
+  SUBCASE("marked materials survive and unmarked ones are destroyed") {
+    MaterialID kept = pool.add(Material{});
+    MaterialID dropped = pool.add(Material{});
+    for (int i = 0; i < 5; ++i) {
+      MaterialID roots[] = {
+        kept,
+        kept
+      };
+      pool.mark(roots);
+      pool.sweep(1);
+    }
+    CHECK(pool.is_valid(kept));
+    CHECK_FALSE(pool.is_valid(dropped));
+  }
+
+  SUBCASE("sweeping an entry keeps its UUID mapped to a newer entry") {
+    auto [old_id, uuid] = add_linked_material(pool);
+
+    // load_material remaps the UUID to a new entry, leaving the old one alive until it's swept
+    nlohmann::json json{
+      {"vertex_shader", UUID{}.to_string()},
+      {"fragment_shader", UUID{}.to_string()},
+      {"properties", nlohmann::json::array()}
+    };
+    JsonReadReflector reader(json);
+    auto r_new_id = pool.load_material(reader, uuid);
+    REQUIRE(r_new_id.is_ok());
+    MaterialID new_id = r_new_id.value();
+    REQUIRE(new_id != old_id);
+
+    for (int i = 0; i < 3; ++i) {
+      pool.mark(new_id);
+      pool.sweep(0);
+    }
+    CHECK_FALSE(pool.is_valid(old_id));
+    REQUIRE(pool.is_valid(new_id));
+    auto r_id = pool.get_id(uuid);
+    REQUIRE(r_id.is_ok());
+    CHECK(r_id.value() == new_id);
   }
 }
 

@@ -1,8 +1,10 @@
 #include "editor/states/workspace/scene_session.hpp"
 
+#include <cstdint>
 #include <format>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <imgui.h>
@@ -12,7 +14,6 @@
 #include "editor/actions/action_registry.hpp"
 #include "editor/actions/edit_actions.hpp"
 #include "editor/actions/node_actions.hpp"
-#include "editor/actions/scene_actions.hpp"
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/im_gui_scopes.hpp"
@@ -28,6 +29,11 @@
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/scene_factory.hpp"
+#include "node_system/material_gatherer.hpp"
+#include "resources/resources_context.hpp"
+#include "resources/material_pool.hpp"
+#include "osal/os_context.hpp"
+#include "osal/logger.hpp"
 #include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 
@@ -40,7 +46,10 @@ SceneSession::SceneSession(const EditorContext& context, ProjectAssets* project_
   command_timeline(command_timeline),
   asset_history(asset_history),
   editor_context(&context),
-  action_registry(context.action_registry) {}
+  action_registry(context.action_registry),
+  material_gatherer(context.node_system_context->material_gatherer),
+  material_pool(context.resources_context->material_pool),
+  logger(context.os_context->logger) {}
 
 Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history, std::string scene_asset_path) {
   std::unique_ptr<SceneSession> session(new SceneSession(context, project_assets, command_timeline, asset_history));
@@ -56,7 +65,6 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
   SceneContext& scene_context = session->scene_context;
   scene_context = SceneContext{
     .scene = &session->scene_document->get_scene(),
-    .scene_document = session->scene_document.get(),
     .selection = session->selection.get(),
     .command_history = session->command_history.get(),
     .read_binder = session->read_binder.get(),
@@ -79,6 +87,9 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
 
 void SceneSession::update() {
   scene_document->get_scene().update();
+  material_pool->mark(material_gatherer->gather_material_ids(scene_document->get_scene()));
+  // No IsAnyItemActive gate: live previews (inspector drags) don't push commands, so they don't change the stamp
+  save_if_changed();
 }
 
 void SceneSession::end_frame() {
@@ -108,9 +119,6 @@ Result<void> SceneSession::handle_shortcuts() {
   }
   if (ImGui::Shortcut(ImGuiKey_Delete, ImGuiInputFlags_RouteGlobal)) {
     MOLE_TRY(action_registry->queue_action(NODE_DELETE, action_context), "Delete shortcut");
-  }
-  if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, flags)) {
-    MOLE_TRY(action_registry->queue_action(SCENE_SAVE, action_context), "Save shortcut");
   }
 
   return mole::ok();
@@ -157,6 +165,22 @@ bool SceneSession::is_selected() const {
 Result<void> SceneSession::render_modals() {
   MOLE_TRY(scene_modals->render());
   return mole::ok();
+}
+
+std::string_view SceneSession::get_relative_asset_path() const {
+  return scene_document->get_relative_asset_path();
+}
+
+void SceneSession::save_if_changed() {
+  const uint64_t stamp = command_history->get_undo_stamp();
+  if (stamp == saved_stamp) return;
+
+  // Set even on failure: retried on the next edit, not every frame
+  saved_stamp = stamp;
+  auto r_save = scene_document->save();
+  if (!r_save) {
+    logger->error(r_save.failure(), "Auto-save of scene {} failed", scene_document->get_relative_asset_path());
+  }
 }
 
 } // mole
