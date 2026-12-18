@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "editor/states/workspace/ieditor_tab.hpp"
@@ -22,6 +24,7 @@ class SceneSelection;
 struct EditorContext;
 class MaterialGatherer;
 class MaterialPool;
+class Logger;
 
 /**
  * @brief Everything tied to one open scene (scene, selection, undo history, scene panels), created and replaced as a unit.
@@ -53,6 +56,16 @@ public:
 
   [[nodiscard]] bool is_selected() const override;
 
+  /**
+   * @brief Saves the scene when its undo state changed since the last save (the top undo stamp differs). Called every
+   * frame by update(), and by WorkspaceState before replacing the session. A failed save is logged and retried on the
+   * next edit.
+   */
+  void save_if_changed();
+
+  /** @brief The open scene's path relative to 'project://assets/'. */
+  [[nodiscard]] std::string_view get_relative_asset_path() const;
+
 private:
   explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history);
 
@@ -66,6 +79,8 @@ private:
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
   bool selected = false;
+  /** @brief Undo-top stamp at the last save; 0 = the empty stack at open, so opening isn't an edit. */
+  uint64_t saved_stamp = 0;
 
   ProjectAssets* project_assets;
   CommandTimeline* command_timeline;
@@ -75,6 +90,7 @@ private:
   ActionRegistry* action_registry;
   MaterialGatherer* material_gatherer;
   MaterialPool* material_pool;
+  Logger* logger;
 };
 
 } // mole

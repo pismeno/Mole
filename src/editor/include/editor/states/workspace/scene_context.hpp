@@ -9,7 +9,6 @@ class CommandHistory;
 class ISceneModals;
 class NodeOperations;
 class Scene;
-class SceneDocument;
 class SceneSelection;
 
 template <CReflector TReflector>
@@ -21,7 +20,6 @@ class ManagerReflectorBinder;
 struct SceneContext {
   /** @brief The document's scene, kept as a direct pointer so scene-only code (NodeOperations, commands) doesn't depend on SceneDocument. */
   Scene* scene;
-  SceneDocument* scene_document;
   SceneSelection* selection;
   CommandHistory* command_history;
   NodeOperations* node_operations;

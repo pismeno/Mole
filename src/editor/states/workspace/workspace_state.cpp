@@ -132,10 +132,17 @@ void WorkspaceState::apply_pending_scene_load() {
   std::string path = std::move(*pending_scene_path);
   pending_scene_path.reset();
 
+  // Reopening the open scene would instantiate it from the possibly stale cooked asset, and its first auto-save would
+  // overwrite newer edits
+  if (scene_session && scene_session->get_relative_asset_path() == path) return;
+
   auto r_session = create_scene_session(path);
   if (!r_session) {
     logger->error(r_session.failure(), "Failed to load scene {}, keeping the current one", path);
     return;
+  }
+  if (scene_session) {
+    scene_session->save_if_changed();
   }
   scene_session = std::move(r_session).value();
 }
@@ -162,7 +169,7 @@ void WorkspaceState::apply_pending_material_open() {
     return;
   }
   if (material_session) {
-    material_session->save_now();
+    material_session->save_if_changed();
   }
   material_session = std::move(r_session).value();
 }
@@ -171,7 +178,7 @@ void WorkspaceState::update_material_session() {
   if (!material_session) return;
 
   if (material_session->is_close_requested()) {
-    material_session->save_now();
+    material_session->save_if_changed();
     material_session.reset();
     return;
   }

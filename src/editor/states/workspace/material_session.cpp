@@ -67,6 +67,12 @@ void MaterialSession::update() {
   // Mid-drag the pool changes every frame; saving (and recooking) waits until the widget is released
   if (edit_in_progress) return;
 
+  save_if_changed();
+}
+
+void MaterialSession::end_frame() {}
+
+void MaterialSession::save_if_changed() {
   auto r_version = material_pool->get_version(material_document->get_material_id());
   if (!r_version) {
     logger->error(r_version.failure(), "Material {} is no longer in the material pool", material_document->get_relative_asset_path());
@@ -74,28 +80,12 @@ void MaterialSession::update() {
   }
   if (r_version.value() == saved_version) return;
 
-  save();
-}
-
-void MaterialSession::end_frame() {}
-
-void MaterialSession::save_now() {
-  save();
-}
-
-void MaterialSession::save() {
+  // Set even on failure: a failed save is retried on the next edit, not every frame
+  saved_version = r_version.value();
   auto r_save = material_document->save();
   if (!r_save) {
     logger->error(r_save.failure(), "Auto-save of material {} failed", material_document->get_relative_asset_path());
   }
-
-  // Set even on failure: a failed save is retried on the next edit, not every frame
-  auto r_version = material_pool->get_version(material_document->get_material_id());
-  if (!r_version) {
-    logger->error(r_version.failure(), "Material {} is no longer in the material pool", material_document->get_relative_asset_path());
-    return;
-  }
-  saved_version = r_version.value();
 }
 
 Result<void> MaterialSession::handle_shortcuts() {
