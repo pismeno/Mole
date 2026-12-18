@@ -63,7 +63,7 @@ Result<std::unique_ptr<VulkanMaterialHandler>> VulkanMaterialHandler::create(Vul
 
   // Unset texture slots of a packed material read the reserved index, so it must always hold a live texture. A null
   // handle resolves to ImageAsset::FALLBACK, with a nil UUID and version 0, so make_texture_versions_current never
-  // replaces it, and no texture ID maps to the slot, so free_texture never frees it.
+  // replaces it, and no texture ID maps to the slot, so free_released_textures never frees it.
   std::vector<TextureUploadPayload> default_texture_upload;
   default_texture_upload.push_back(TextureUploadPayload{
     .slot = BindlessTextureRegistry::DEFAULT_TEXTURE_INDEX,
@@ -246,11 +246,6 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
     max_slot = std::max(max_slot, req.slot);
   }
 
-  // Ensure the allocated textures array is large enough
-  if (allocated_textures.size() <= max_slot) {
-    allocated_textures.resize(max_slot + 1);
-  }
-
   // 2. Stage pixel data
   MOLE_TRY_ASSIGN(vma::raii::Buffer staging_buffer, memory_allocator->create_buffer(vk::BufferUsageFlagBits::eTransferSrc, total_staging_bytes));
 
@@ -267,11 +262,15 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
   std::vector<vk::ImageMemoryBarrier2> post_copy_barriers;
   std::vector<vk::DescriptorImageInfo> descriptor_image_infos;
   std::vector<vk::WriteDescriptorSet> descriptor_writes;
+  // Index-aligned with uploads. They replace the old textures only once the GPU is idle, because earlier frames may
+  // still sample the old images, and a failure before that leaves the old textures and descriptors untouched.
+  std::vector<GpuTexture> new_textures;
 
   pre_copy_barriers.reserve(uploads.size());
   post_copy_barriers.reserve(uploads.size());
   descriptor_image_infos.reserve(uploads.size());
   descriptor_writes.reserve(uploads.size());
+  new_textures.reserve(uploads.size());
 
   for (size_t i = 0; i < uploads.size(); ++i) {
     const auto& asset = uploads[i].asset;
@@ -329,13 +328,12 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
       .pImageInfo = &descriptor_image_infos.back()
     });
 
-    // Store the newly created texture in the registry
-    allocated_textures[slot] = GpuTexture{
+    new_textures.push_back(GpuTexture{
       .asset_uuid = asset.get_uuid(),
       .image = std::move(gpu_image),
       .view = std::move(gpu_view),
       .version = asset_manager->get_version(asset.get_uuid())
-    };
+    });
   }
 
   // 5. Batch-record barriers and copies
@@ -353,7 +351,7 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
       },
       .imageExtent = {static_cast<uint32_t>(uploads[i].asset->width), static_cast<uint32_t>(uploads[i].asset->height), 1}
     };
-    cmd_buffer.copyBufferToImage(*staging_buffer, *allocated_textures[uploads[i].slot].image, vk::ImageLayout::eTransferDstOptimal, copy_region);
+    cmd_buffer.copyBufferToImage(*staging_buffer, *new_textures[i].image, vk::ImageLayout::eTransferDstOptimal, copy_region);
   }
 
   cmd_buffer.pipelineBarrier2(vk::DependencyInfo{
@@ -378,8 +376,15 @@ Result<void> VulkanMaterialHandler::upload_textures_to_gpu(const std::vector<Tex
     return vk_fail(vkr_wait_idle, "Failed to wait for texture upload to finish");
   }
 
-  // 7. Write descriptors
+  // 7. Write descriptors, then replace the old textures (destroying them) now that no frame can use them anymore
   vk_context->get_logical_device().updateDescriptorSets(descriptor_writes, nullptr);
+
+  if (allocated_textures.size() <= max_slot) {
+    allocated_textures.resize(max_slot + 1);
+  }
+  for (size_t i = 0; i < uploads.size(); ++i) {
+    allocated_textures[uploads[i].slot] = std::move(new_textures[i]);
+  }
 
   return mole::ok();
 }
@@ -538,6 +543,8 @@ Result<void> VulkanMaterialHandler::prepare_materials(std::vector<MaterialID> ma
 
   // Vulkan failures during texture uploads are fatal and returned.
   MOLE_TRY(update_texture_buffer());
+  // Updates may have released textures
+  MOLE_TRY(free_released_textures());
 
   return mole::ok();
 }
@@ -660,7 +667,7 @@ Result<void> VulkanMaterialHandler::update_material(const MaterialID& material_i
   return mole::ok();
 }
 
-void VulkanMaterialHandler::free_unused_materials() {
+Result<void> VulkanMaterialHandler::free_unused_materials() {
   // When erasing from a map while iterating, you must advance the iterator safely
   for (auto it = allocated_materials.begin(); it != allocated_materials.end();) {
     if ((frames_rendered->count - it->second.last_used_on_frame) > FREE_MATERIAL_AFTER_FRAMES) {
@@ -671,6 +678,9 @@ void VulkanMaterialHandler::free_unused_materials() {
       it++;
     }
   }
+
+  MOLE_TRY(free_released_textures());
+  return mole::ok();
 }
 
 void VulkanMaterialHandler::free_material(const MaterialID& material_id) {
@@ -695,27 +705,56 @@ void VulkanMaterialHandler::remove_texture_reference(uint64_t texture_id) {
     if (it->second > 0) {
       it->second--;
     }
-    // If count hits zero, the texture is completely unused
+    // If count hits zero, the texture is completely unused; in-flight frames may still sample it, so it is only queued
     if (it->second == 0) {
-      free_texture(texture_id);
+      released_textures.push_back(texture_id);
       texture_ref_counts.erase(it);
     }
   }
 }
 
-void VulkanMaterialHandler::free_texture(uint64_t texture_id) {
-  auto r_index = bindless_texture_registry->get_existing_index(texture_id);
-  // Documented normal path: a texture that never got a bindless slot has nothing to free.
-  if (!r_index) return;
+Result<void> VulkanMaterialHandler::free_released_textures() {
+  if (released_textures.empty()) return mole::ok();
 
-  uint32_t index = r_index.value();
-  allocated_textures[index] = GpuTexture{
-    .image = nullptr,
-    .view = nullptr,
-    .version = 0
-  };
+  vk::Result vkr_wait_idle = vk_context->get_logical_device().waitIdle();
+  if (vkr_wait_idle != vk::Result::eSuccess) {
+    return vk_fail(vkr_wait_idle, "Failed to wait for the GPU before freeing textures");
+  }
 
-  bindless_texture_registry->free_index(texture_id);
+  for (uint64_t texture_id : released_textures) {
+    // Documented normal path: a material took a new reference after the release, so the texture stays.
+    if (texture_ref_counts.contains(texture_id)) continue;
+
+    auto r_index = bindless_texture_registry->get_existing_index(texture_id);
+    // Documented normal path: a texture that never got a bindless slot (or was already freed) has nothing to free.
+    if (!r_index) continue;
+    uint32_t index = r_index.value();
+
+    // Safety net: the slot samples the default texture instead of a destroyed view until it is reused
+    // (a slot whose upload is still pending has no texture yet; DEFAULT_TEXTURE_INDEX is the lowest slot, so it exists)
+    if (index < allocated_textures.size()) {
+      vk::DescriptorImageInfo default_image_info{
+        .sampler = *default_sampler,
+        .imageView = *allocated_textures[BindlessTextureRegistry::DEFAULT_TEXTURE_INDEX].view,
+        .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal
+      };
+      vk::WriteDescriptorSet descriptor_write{
+        .dstSet = *descriptor_set,
+        .dstBinding = 0,
+        .dstArrayElement = index,
+        .descriptorCount = 1,
+        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+        .pImageInfo = &default_image_info
+      };
+      vk_context->get_logical_device().updateDescriptorSets(descriptor_write, nullptr);
+      allocated_textures[index] = GpuTexture{};
+    }
+
+    bindless_texture_registry->free_index(texture_id);
+  }
+  released_textures.clear();
+
+  return mole::ok();
 }
 
 Result<uint32_t> VulkanMaterialHandler::get_material_index(const MaterialID& material_id) const {
