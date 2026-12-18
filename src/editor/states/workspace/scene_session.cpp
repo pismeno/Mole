@@ -136,9 +136,7 @@ Result<void> SceneSession::render(uint32_t /*dockspace_id*/) {
     return mole::ok();
   }
 
-  if (!ImGui::DockBuilderGetNode(tab_dockspace_id)) {
-    build_default_layout(tab_dockspace_id);
-  }
+  // The split layout comes from d_imgui.ini
   ImGui::DockSpace(tab_dockspace_id, ImVec2(0.0f, 0.0f), 0, &panel_class);
 
   // Panel failures are rare and user-triggered: keep the first, WorkspaceState logs it
@@ -150,20 +148,6 @@ Result<void> SceneSession::render(uint32_t /*dockspace_id*/) {
   }
   MOLE_TRY(std::move(failures).take());
   return mole::ok();
-}
-
-void SceneSession::build_default_layout(uint32_t dockspace_id) {
-  ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
-  ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetContentRegionAvail());
-
-  ImGuiID center_id = dockspace_id;
-  ImGuiID hierarchy_id = ImGui::DockBuilderSplitNode(center_id, ImGuiDir_Right, 0.2f, nullptr, &center_id);
-  const ImGuiID inspector_id = ImGui::DockBuilderSplitNode(hierarchy_id, ImGuiDir_Down, 0.45f, nullptr, &hierarchy_id);
-
-  ImGui::DockBuilderDockWindow(GameViewportPanel::WINDOW_NAME, center_id);
-  ImGui::DockBuilderDockWindow(SceneHierarchyPanel::WINDOW_NAME, hierarchy_id);
-  ImGui::DockBuilderDockWindow(NodeInspectorPanel::WINDOW_NAME, inspector_id);
-  ImGui::DockBuilderFinish(dockspace_id);
 }
 
 bool SceneSession::is_selected() const {

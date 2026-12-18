@@ -143,16 +143,7 @@ Result<void> MaterialSession::render(uint32_t /*dockspace_id*/) {
     return mole::ok();
   }
 
-  // Checked once, on the tab's first visible frame. The node usually exists by then: a newly opened tab is selected one
-  // frame late, and the keep-alive DockSpace above already created it on the hidden frame. An unsplit node means the
-  // default layout was never built (the panels would end up tabbed together), and the ini keeps that across runs
-  if (!layout_checked) {
-    layout_checked = true;
-    ImGuiDockNode* node = ImGui::DockBuilderGetNode(tab_dockspace_id);
-    if (!node || node->IsLeafNode()) {
-      build_default_layout(tab_dockspace_id);
-    }
-  }
+  // The split layout comes from d_imgui.ini
   ImGui::DockSpace(tab_dockspace_id, ImVec2(0.0f, 0.0f), 0, &panel_class);
 
   // Panel failures are rare and user-triggered: keep the first, WorkspaceState logs it
@@ -165,21 +156,6 @@ Result<void> MaterialSession::render(uint32_t /*dockspace_id*/) {
   edit_in_progress = ImGui::IsAnyItemActive();
   MOLE_TRY(std::move(failures).take());
   return mole::ok();
-}
-
-void MaterialSession::build_default_layout(uint32_t dockspace_id) {
-  ImGui::DockBuilderRemoveNode(dockspace_id); // no-op when it doesn't exist yet
-  ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
-  ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetContentRegionAvail());
-
-  ImGuiID center_id = dockspace_id;
-  ImGuiID shaders_id = ImGui::DockBuilderSplitNode(center_id, ImGuiDir_Right, 0.3f, nullptr, &center_id);
-  const ImGuiID properties_id = ImGui::DockBuilderSplitNode(shaders_id, ImGuiDir_Down, 0.8f, nullptr, &shaders_id);
-
-  ImGui::DockBuilderDockWindow(MaterialPreviewPanel::WINDOW_NAME, center_id);
-  ImGui::DockBuilderDockWindow(MaterialShadersPanel::WINDOW_NAME, shaders_id);
-  ImGui::DockBuilderDockWindow(MaterialPropertiesPanel::WINDOW_NAME, properties_id);
-  ImGui::DockBuilderFinish(dockspace_id);
 }
 
 Result<void> MaterialSession::render_modals() {

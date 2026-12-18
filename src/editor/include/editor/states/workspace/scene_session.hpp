@@ -54,9 +54,6 @@ public:
 private:
   explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history);
 
-  /** @brief Splits the tab's dockspace into the default layout: viewport in the center, hierarchy over inspector on the right. */
-  void build_default_layout(uint32_t dockspace_id);
-
   std::unique_ptr<SceneDocument> scene_document;
   std::unique_ptr<SceneSelection> selection;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;

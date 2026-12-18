@@ -68,9 +68,6 @@ private:
   /** @brief Saves and logs a failure; saved_version is updated either way, so a failed save isn't retried every frame. */
   void save();
 
-  /** @brief Rebuilds the tab's dockspace as the default layout: preview on the left, shaders over properties on the right. */
-  void build_default_layout(uint32_t dockspace_id);
-
   std::unique_ptr<MaterialDocument> material_document;
   std::unique_ptr<CommandHistory> command_history;
   MaterialContext material_context{};
@@ -79,8 +76,6 @@ private:
   bool selected = false;
   /** @brief Selects the tab on its first render, so a newly opened material comes to the front. */
   bool select_requested = true;
-  /** @brief Whether the tab's dockspace was checked for the default layout; done once, on the first visible frame. */
-  bool layout_checked = false;
   bool close_requested = false;
   bool edit_in_progress = false;
 
