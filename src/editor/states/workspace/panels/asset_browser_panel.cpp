@@ -46,11 +46,11 @@ void draw_asset_drag_source(const AssetRef& asset, const std::string& preview) {
 
 } // anonymous
 
-AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceModals* workspace_modals, ISceneSwitcher* scene_switcher) :
+AssetBrowserPanel::AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceModals* workspace_modals, IDocumentOpener* document_opener) :
   project_assets(project_assets),
   asset_history(asset_history),
   workspace_modals(workspace_modals),
-  scene_switcher(scene_switcher),
+  document_opener(document_opener),
   editor_context(&context),
   action_registry(context.action_registry) {}
 
@@ -63,7 +63,7 @@ ActionContext AssetBrowserPanel::make_action_context(std::string_view asset_path
     .scene_context = nullptr,
     .asset_history = asset_history,
     .workspace_modals = workspace_modals,
-    .scene_switcher = scene_switcher,
+    .document_opener = document_opener,
     .asset_path = asset_path,
     .asset = asset
   };

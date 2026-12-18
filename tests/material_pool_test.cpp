@@ -1,11 +1,14 @@
 #include <cstdint>
+#include <utility>
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include "resources/material.hpp"
 #include "resources/material_pool.hpp"
 #include "resources/material_types.hpp"
 #include "resources/resources_context.hpp"
+#include "utils/json_reflector.hpp"
 #include "utils/uuid.hpp"
 
 using namespace mole;
@@ -158,4 +161,80 @@ TEST_CASE("MaterialPool: clear() invalidates all existing IDs") {
   } else if (id3.index() == id2.index()) {
     CHECK(id3.generation() > id2.generation());
   }
+}
+
+namespace {
+
+/** @brief Adds an empty material linked to a fresh UUID, the way a material asset would be. */
+std::pair<MaterialID, UUID> add_linked_material(MaterialPool& pool) {
+  nlohmann::json json{
+    {"vertex_shader", UUID{}.to_string()},
+    {"fragment_shader", UUID{}.to_string()},
+    {"properties", nlohmann::json::array()}
+  };
+  UUID uuid = UUID::generate_v4();
+  JsonReadReflector reader(json);
+  auto r_id = pool.load_material(reader, uuid);
+  REQUIRE(r_id.is_ok());
+  return {r_id.value(), uuid};
+}
+
+} // anonymous
+
+TEST_CASE("MaterialPool: replace") {
+  ResourcesContext res_ctx;
+  MaterialPool pool(res_ctx);
+  auto [id, uuid] = add_linked_material(pool);
+
+  auto r_version = pool.get_version(id);
+  REQUIRE(r_version.is_ok());
+  uint32_t version = r_version.value();
+
+  SUBCASE("swaps the material, bumps the version and keeps the UUID mapping") {
+    Material replacement;
+    replacement.properties["roughness"] = 0.5f;
+    REQUIRE(pool.replace(id, std::move(replacement)).is_ok());
+
+    auto r_material = pool.get(id);
+    REQUIRE(r_material.is_ok());
+    const Material& material = r_material.value();
+    CHECK(material.properties.size() == 1);
+    CHECK(std::get<float>(material.properties.at("roughness")) == 0.5f);
+
+    auto r_new_version = pool.get_version(id);
+    REQUIRE(r_new_version.is_ok());
+    CHECK(r_new_version.value() > version);
+
+    auto r_id = pool.get_id(uuid);
+    REQUIRE(r_id.is_ok());
+    CHECK(r_id.value() == id);
+    auto r_uuid = pool.get_uuid(id);
+    REQUIRE(r_uuid.is_ok());
+    CHECK(r_uuid.value() == uuid);
+  }
+
+  SUBCASE("fails for an invalid ID") {
+    CHECK_FALSE(pool.replace(MaterialID::INVALID, Material{}).is_ok());
+    REQUIRE(pool.destroy(id).is_ok());
+    CHECK_FALSE(pool.replace(id, Material{}).is_ok());
+  }
+}
+
+TEST_CASE("MaterialPool: save_material writes properties sorted by name") {
+  ResourcesContext res_ctx;
+  MaterialPool pool(res_ctx);
+  Material material;
+  material.properties["b"] = 1.0f;
+  material.properties["c"] = 2.0f;
+  material.properties["a"] = 3.0f;
+  MaterialID id = pool.add(std::move(material));
+
+  nlohmann::json json;
+  JsonWriteReflector writer(json);
+  REQUIRE(pool.save_material(writer, id).is_ok());
+
+  REQUIRE(json["properties"].size() == 3);
+  CHECK(json["properties"][0]["name"] == "a");
+  CHECK(json["properties"][1]["name"] == "b");
+  CHECK(json["properties"][2]["name"] == "c");
 }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "resources/asset_types.hpp"
+#include "utils/uuid.hpp"
 
 namespace mole {
 
@@ -79,6 +80,10 @@ struct AssetTree {
   [[nodiscard]] std::span<const AssetFolder> children(uint32_t folder) const;
   /** @brief Files directly inside a folder. */
   [[nodiscard]] std::span<const AssetFile> files_in(uint32_t folder) const;
+  /** @brief Index of the file that was cooked into the asset with this UUID, INVALID_INDEX if none. Linear scan. */
+  [[nodiscard]] uint32_t find_file_of(UUID uuid) const;
+  /** @brief Path of the file cooked into the asset with this UUID, or the UUID itself if no file in the tree has it. */
+  [[nodiscard]] std::string label_of(UUID uuid) const;
   /** @brief Cooked assets of a file. */
   [[nodiscard]] std::span<const AssetRef> cooked_of(uint32_t file) const;
   /** @brief Path of a file relative to `project://assets/`. */

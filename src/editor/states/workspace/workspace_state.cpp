@@ -16,6 +16,9 @@
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/command_timeline.hpp"
 #include "editor/states/workspace/im_gui_workspace_modals.hpp"
+#include "editor/states/workspace/ieditor_tab.hpp"
+#include "editor/states/workspace/material_document.hpp"
+#include "editor/states/workspace/material_session.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/im_gui_scopes.hpp"
 #include "editor/states/workspace/ieditor_panel.hpp"
@@ -33,16 +36,30 @@
 #include "osal/os_context.hpp"
 #include "resources/asset_manager.hpp"
 #include "resources/resources_context.hpp"
+#include "utils/first_failure.hpp"
 #include "utils/result.hpp"
 
 namespace mole {
+
+namespace {
+
+Result<void> render_tab(IEditorTab& tab, std::string_view name) {
+  MOLE_TRY(tab.render(0), "{} tab", name);
+  return mole::ok();
+}
+
+} // anonymous
 
 WorkspaceState::WorkspaceState(const EditorContext& context) :
   context(&context),
   asset_manager(context.resources_context->asset_manager),
   logger(context.os_context->logger) {}
 
-WorkspaceState::~WorkspaceState() = default;
+WorkspaceState::~WorkspaceState() {
+  // First: its destructor waits for running cooks, whose callbacks ask this state (is_material_open) about the sessions,
+  // which are destroyed before it otherwise
+  project_asset_pipeline.reset();
+}
 
 const Project& WorkspaceState::get_project() const { return *project; }
 
@@ -67,7 +84,7 @@ Result<std::unique_ptr<WorkspaceState>> WorkspaceState::create(std::unique_ptr<P
   // which would otherwise treat the trashed .asset files as stale
   MOLE_TRY(state->project_assets->clear_trash());
 
-  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get()));
+  MOLE_TRY_ASSIGN(state->project_asset_pipeline, ProjectAssetPipeline::create(context, state->project.get(), state->project_assets.get(), state.get()));
 
   MOLE_TRY_ASSIGN(std::filesystem::path python_path, file_system->resolve("exe://python/python.exe"), "python interpreter");
   MOLE_TRY_ASSIGN(std::filesystem::path sync_script, file_system->resolve("exe://tools/sync_assets.py"), "sync_assets.py");
@@ -122,14 +139,63 @@ void WorkspaceState::apply_pending_scene_load() {
   scene_session = std::move(r_session).value();
 }
 
+void WorkspaceState::request_material_open(std::string path) {
+  pending_material_path = std::move(path);
+}
+
+bool WorkspaceState::is_material_open(UUID uuid) const {
+  return material_session && material_session->get_document().get_uuid() == uuid;
+}
+
+void WorkspaceState::apply_pending_material_open() {
+  if (!pending_material_path) return;
+  std::string path = std::move(*pending_material_path);
+  pending_material_path.reset();
+
+  if (material_session && material_session->get_document().get_relative_asset_path() == path) return;
+
+  // Created before the old one goes, so a failed open keeps the current tab
+  auto r_session = MaterialSession::create(*context, project_assets.get(), command_timeline.get(), path);
+  if (!r_session) {
+    logger->error(r_session.failure(), "Failed to open material {}", path);
+    return;
+  }
+  if (material_session) {
+    material_session->save_now();
+  }
+  material_session = std::move(r_session).value();
+}
+
+void WorkspaceState::update_material_session() {
+  if (!material_session) return;
+
+  if (material_session->is_close_requested()) {
+    material_session->save_now();
+    material_session.reset();
+    return;
+  }
+  material_session->update();
+}
+
+IEditorTab* WorkspaceState::get_shortcut_tab() const {
+  // Only one tab gets them, so Ctrl+Z isn't queued twice
+  if (material_session && material_session->is_selected()) return material_session.get();
+  return scene_session.get();
+}
+
 void WorkspaceState::update() {
   apply_pending_scene_load();
+  apply_pending_material_open();
   project_asset_pipeline->update();
   scene_session->update();
+  update_material_session();
 }
 
 void WorkspaceState::end_frame() {
   scene_session->end_frame();
+  if (material_session) {
+    material_session->end_frame();
+  }
 }
 
 std::unique_ptr<IEditorState> WorkspaceState::take_next_state() { return nullptr; }
@@ -138,7 +204,7 @@ Result<void> WorkspaceState::render() {
   auto dockspace_id = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
 
   // Shortcuts only queue actions; they run between frames, so the panels below still draw the scene unchanged
-  auto r_shortcuts = scene_session->handle_shortcuts();
+  auto r_shortcuts = get_shortcut_tab()->handle_shortcuts();
   if (!r_shortcuts) {
     logger->error(r_shortcuts.failure(), "Failed to queue a shortcut action");
   }
@@ -152,6 +218,13 @@ Result<void> WorkspaceState::render() {
   auto r_scene_modals = scene_session->render_modals();
   if (!r_scene_modals) {
     logger->error(r_scene_modals.failure(), "Failed to render scene modals");
+  }
+
+  if (material_session) {
+    auto r_material_modals = material_session->render_modals();
+    if (!r_material_modals) {
+      logger->error(r_material_modals.failure(), "Failed to render material modals");
+    }
   }
 
   // Must come last: confirming the rename modal rebuilds the asset tree right away, and nothing later in the frame reads it
@@ -179,7 +252,13 @@ Result<void> WorkspaceState::render_editor_tabs() {
 
   // No early return when the host or the tab bar didn't begin: a hidden host sends every tab down its keep-alive path
   ImGuiTabBarScope tab_bar{"##EditorTabs"};
-  MOLE_TRY(scene_session->render(0), "scene tab");
+  // Every tab renders even when an earlier one failed: a skipped tab would undock its panels
+  FirstFailure failures;
+  failures.keep(render_tab(*scene_session, "scene"));
+  if (material_session) {
+    failures.keep(render_tab(*material_session, "material"));
+  }
+  MOLE_TRY(std::move(failures).take());
   return mole::ok();
 }
 

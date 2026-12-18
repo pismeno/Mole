@@ -21,7 +21,7 @@
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
 #include "editor/states/workspace/iscene_modals.hpp"
-#include "editor/states/workspace/iscene_switcher.hpp"
+#include "editor/states/workspace/idocument_opener.hpp"
 #include "editor/states/workspace/iworkspace_modals.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/project_assets.hpp"
@@ -131,14 +131,19 @@ public:
   std::vector<std::string> confirmation_requests;
 };
 
-/** @brief Records the scenes it is asked to load instead of switching. */
-class FakeSceneSwitcher : public ISceneSwitcher {
+/** @brief Records the scenes and materials it is asked to open instead of opening them. */
+class FakeDocumentOpener : public IDocumentOpener {
 public:
   void request_scene_load(std::string path) override {
     load_requests.push_back(std::move(path));
   }
 
+  void request_material_open(std::string path) override {
+    material_requests.push_back(std::move(path));
+  }
+
   std::vector<std::string> load_requests;
+  std::vector<std::string> material_requests;
 };
 
 /** @brief Counts error records. */
@@ -350,12 +355,12 @@ TEST_CASE("ActionRegistry: asset.scene.open") {
   Fixture f;
   int error_count = 0;
   f.logger.add_sink(std::make_unique<ErrorCountSink>(&error_count));
-  FakeSceneSwitcher switcher;
+  FakeDocumentOpener opener;
 
   // Like the asset browser's row for a file cooked into one scene asset
   auto make_action_context = [&](std::string_view asset_path, EAssetType type) {
     ActionContext context = f.make_action_context();
-    context.scene_switcher = &switcher;
+    context.document_opener = &opener;
     context.asset_path = asset_path;
     context.asset = AssetRef{
       .uuid = UUID{},
@@ -369,22 +374,61 @@ TEST_CASE("ActionRegistry: asset.scene.open") {
     REQUIRE(f.registry->queue_action(ASSET_SCENE_OPEN, make_action_context(path, EAssetType::Scene)).is_ok());
     // The registry copies the target at queue time
     path = "overwritten.scene.json";
-    CHECK(switcher.load_requests.empty());
+    CHECK(opener.load_requests.empty());
 
     f.registry->run_queued_actions();
-    REQUIRE(switcher.load_requests.size() == 1);
-    CHECK(switcher.load_requests[0] == "level.scene.json");
+    REQUIRE(opener.load_requests.size() == 1);
+    CHECK(opener.load_requests[0] == "level.scene.json");
     CHECK(error_count == 0);
   }
 
-  SUBCASE("is disabled for other asset types, without a path, and without a scene switcher") {
+  SUBCASE("is disabled for other asset types, without a path, and without a document opener") {
     CHECK(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("level.scene.json", EAssetType::Scene)));
     CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("a.txt", EAssetType::Unkown)));
     CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, make_action_context("", EAssetType::Scene)));
 
     ActionContext context = make_action_context("level.scene.json", EAssetType::Scene);
-    context.scene_switcher = nullptr;
+    context.document_opener = nullptr;
     CHECK_FALSE(f.registry->is_action_enabled(ASSET_SCENE_OPEN, context));
+  }
+}
+
+TEST_CASE("ActionRegistry: asset.material.open") {
+  Fixture f;
+  int error_count = 0;
+  f.logger.add_sink(std::make_unique<ErrorCountSink>(&error_count));
+  FakeDocumentOpener opener;
+
+  auto make_action_context = [&](std::string_view asset_path, EAssetType type) {
+    ActionContext context = f.make_action_context();
+    context.document_opener = &opener;
+    context.asset_path = asset_path;
+    context.asset = AssetRef{
+      .uuid = UUID{},
+      .type = type
+    };
+    return context;
+  };
+
+  SUBCASE("requests the material open once the queue runs") {
+    REQUIRE(f.registry->queue_action(ASSET_MATERIAL_OPEN, make_action_context("brick.mat", EAssetType::Material)).is_ok());
+    CHECK(opener.material_requests.empty());
+
+    f.registry->run_queued_actions();
+    REQUIRE(opener.material_requests.size() == 1);
+    CHECK(opener.material_requests[0] == "brick.mat");
+    CHECK(opener.load_requests.empty());
+    CHECK(error_count == 0);
+  }
+
+  SUBCASE("is disabled for other asset types, without a path, and without a document opener") {
+    CHECK(f.registry->is_action_enabled(ASSET_MATERIAL_OPEN, make_action_context("brick.mat", EAssetType::Material)));
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_MATERIAL_OPEN, make_action_context("level.scene.json", EAssetType::Scene)));
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_MATERIAL_OPEN, make_action_context("", EAssetType::Material)));
+
+    ActionContext context = make_action_context("brick.mat", EAssetType::Material);
+    context.document_opener = nullptr;
+    CHECK_FALSE(f.registry->is_action_enabled(ASSET_MATERIAL_OPEN, context));
   }
 }
 

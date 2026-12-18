@@ -11,9 +11,9 @@
 #include "editor/states/workspace/commands/delete_asset_command.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/idesktop_shell.hpp"
+#include "editor/states/workspace/idocument_opener.hpp"
 #include "editor/states/workspace/iworkspace_modals.hpp"
 #include "editor/states/workspace/project_assets.hpp"
-#include "editor/states/workspace/iscene_switcher.hpp"
 #include "resources/asset_types.hpp"
 #include "utils/result.hpp"
 
@@ -36,9 +36,11 @@ bool can_request_rename(const ActionContext& context) {
 }
 
 bool can_open_scene(const ActionContext& context) {
-  return context.scene_switcher 
-  && is_target_path_valid(context) 
-  && context.asset.type == EAssetType::Scene; 
+  return context.document_opener && is_target_path_valid(context) && context.asset.type == EAssetType::Scene;
+}
+
+bool can_open_material(const ActionContext& context) {
+  return context.document_opener && is_target_path_valid(context) && context.asset.type == EAssetType::Material;
 }
 
 Result<void> open_asset_file(const ActionContext& context) {
@@ -58,7 +60,12 @@ Result<void> delete_asset_file(const ActionContext& context) {
 }
 
 Result<void> open_scene_asset(const ActionContext& context) {
-  context.scene_switcher->request_scene_load(std::string(context.asset_path));
+  context.document_opener->request_scene_load(std::string(context.asset_path));
+  return mole::ok();
+}
+
+Result<void> open_material_asset(const ActionContext& context) {
+  context.document_opener->request_material_open(std::string(context.asset_path));
   return mole::ok();
 }
 
@@ -86,6 +93,12 @@ constexpr std::array ASSET_ACTIONS{
     .label = "Open in viewport",
     .enabled = &can_open_scene,
     .run = &open_scene_asset
+  },
+  Action{
+    .id = ASSET_MATERIAL_OPEN,
+    .label = "Open in material editor",
+    .enabled = &can_open_material,
+    .run = &open_material_asset
   }
 };
 

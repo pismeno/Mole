@@ -49,13 +49,14 @@ public:
   /** @brief Draws this scene's modals; call once per frame after all panels. */
   Result<void> render_modals() override;
 
+  [[nodiscard]] bool is_selected() const override;
+
 private:
   explicit SceneSession(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history);
 
   /** @brief Splits the tab's dockspace into the default layout: viewport in the center, hierarchy over inspector on the right. */
   void build_default_layout(uint32_t dockspace_id);
 
-  // Declaration order is destruction order in reverse: panels go first, the document (and its scene) last.
   std::unique_ptr<SceneDocument> scene_document;
   std::unique_ptr<SceneSelection> selection;
   std::unique_ptr<ManagerReflectorBinder<JsonReadReflector>> read_binder;
@@ -65,6 +66,7 @@ private:
   std::unique_ptr<ImGuiSceneModals> scene_modals;
   SceneContext scene_context{};
   std::vector<std::unique_ptr<IEditorPanel>> panels;
+  bool selected = false;
 
   ProjectAssets* project_assets;
   CommandTimeline* command_timeline;

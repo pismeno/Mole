@@ -17,7 +17,7 @@ namespace mole {
 
 class CommandHistory;
 class CommandTimeline;
-class ISceneSwitcher;
+class IDocumentOpener;
 class IWorkspaceModals;
 class Logger;
 class ProjectAssets;
@@ -66,7 +66,7 @@ private:
     CommandTimeline* command_timeline;
     CommandHistory* asset_history;
     IWorkspaceModals* workspace_modals;
-    ISceneSwitcher* scene_switcher;
+    IDocumentOpener* document_opener;
   };
 
   explicit ActionRegistry(const EditorContext& context);

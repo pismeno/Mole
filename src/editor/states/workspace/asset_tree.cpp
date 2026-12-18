@@ -29,6 +29,21 @@ std::span<const AssetFile> AssetTree::files_in(uint32_t folder) const {
   return std::span<const AssetFile>(files).subspan(f.first_file, f.file_count);
 }
 
+uint32_t AssetTree::find_file_of(UUID uuid) const {
+  for (uint32_t file = 0; file < files.size(); ++file) {
+    for (const AssetRef& ref : cooked_of(file)) {
+      if (ref.uuid == uuid) return file;
+    }
+  }
+  return INVALID_INDEX;
+}
+
+std::string AssetTree::label_of(UUID uuid) const {
+  uint32_t file = find_file_of(uuid);
+  if (file == INVALID_INDEX) return uuid.to_string();
+  return file_path(file);
+}
+
 std::span<const AssetRef> AssetTree::cooked_of(uint32_t file) const {
   const AssetFile& f = files[file];
   return std::span<const AssetRef>(cooked).subspan(f.first_cooked, f.cooked_count);

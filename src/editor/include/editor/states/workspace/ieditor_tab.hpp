@@ -21,6 +21,8 @@ public:
   virtual Result<void> handle_shortcuts() = 0;
   /** @brief Draws this tab's modals. Call once per frame, after all panels and tabs. */
   virtual Result<void> render_modals() = 0;
+  /** @brief Whether this tab's tab item was the selected one in the last render. Shortcuts go only to the selected tab. */
+  [[nodiscard]] virtual bool is_selected() const = 0;
 };
 
 } // mole

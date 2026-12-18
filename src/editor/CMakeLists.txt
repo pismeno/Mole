@@ -34,7 +34,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/idesktop_shell.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iworkspace_modals.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iscene_modals.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iscene_switcher.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/idocument_opener.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/iopen_documents.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/icommand.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/command_history.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/command_timeline.hpp
@@ -44,6 +45,9 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_context.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_session.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/scene_document.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/material_context.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/material_session.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/material_document.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/node_operations.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_reflector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/im_gui_scopes.hpp
@@ -65,12 +69,16 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/node_inspector_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/asset_browser_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/logs_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/material_preview_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/material_shaders_panel.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/material_properties_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/reparent_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/destroy_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/create_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/rename_asset_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/delete_asset_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/edit_material_command.hpp
 
         ${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/editor_styles.cpp
@@ -89,6 +97,8 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/scene_selection.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/scene_session.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/scene_document.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/material_session.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/material_document.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/node_operations.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/context_menus.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/actions/action_registry.cpp
@@ -110,6 +120,9 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/node_inspector_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/asset_browser_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/logs_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/material_preview_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/material_shaders_panel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/panels/material_properties_panel.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_reflector.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/asset_type_name.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_scopes.cpp
@@ -120,6 +133,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/create_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/rename_asset_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/delete_asset_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/edit_material_command.cpp
 )
 
 target_compile_options(MoleEditor PRIVATE ${MOLE_COMPILE_OPTIONS})

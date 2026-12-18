@@ -11,7 +11,7 @@ namespace mole {
 
 class ActionRegistry;
 class CommandHistory;
-class ISceneSwitcher;
+class IDocumentOpener;
 class IWorkspaceModals;
 class ProjectAssets;
 struct ActionContext;
@@ -26,7 +26,7 @@ struct EditorContext;
  */
 class AssetBrowserPanel : public IEditorPanel {
 public:
-  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceModals* workspace_modals, ISceneSwitcher* scene_switcher);
+  explicit AssetBrowserPanel(const EditorContext& context, ProjectAssets* project_assets, CommandHistory* asset_history, IWorkspaceModals* workspace_modals, IDocumentOpener* document_opener);
   ~AssetBrowserPanel() override;
 
   Result<void> render(uint32_t dockspace_id) override;
@@ -55,7 +55,7 @@ private:
   ProjectAssets* project_assets;
   CommandHistory* asset_history;
   IWorkspaceModals* workspace_modals;
-  ISceneSwitcher* scene_switcher;
+  IDocumentOpener* document_opener;
 
   const EditorContext* editor_context;
   ActionRegistry* action_registry;

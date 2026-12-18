@@ -24,6 +24,19 @@ MaterialPacker::MaterialPacker(const RenderingContext& rendering_context) :
   bindless_texture_registry(rendering_context.bindless_texture_registry),
   logger(rendering_context.resources_context->os_context->logger) {}
 
+size_t MaterialPacker::packed_size(const MaterialProperty& property) {
+  return std::visit([](const auto& value) -> size_t {
+    using T = std::decay_t<decltype(value)>;
+
+    // Textures become a uint32_t bindless index, everything else is copied as is
+    if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
+      return sizeof(uint32_t);
+    } else {
+      return sizeof(T);
+    }
+  }, property);
+}
+
 PackedMaterial MaterialPacker::pack(const Material& material, const MaterialShaderLayout& layout) const {
   std::vector<std::byte> buffer(layout.total_size, std::byte{0});
   std::vector<AssetHandle<ImageAsset>> referenced_textures;
@@ -37,17 +50,7 @@ PackedMaterial MaterialPacker::pack(const Material& material, const MaterialShad
 
     const ShaderPropertyLayout& prop_layout = it->second;
 
-    // Number of bytes this property writes: textures become a uint32_t bindless index, everything else is copied as is
-    size_t value_size = std::visit([](auto&& arg) -> size_t {
-      using T = std::decay_t<decltype(arg)>;
-
-      if constexpr (std::is_same_v<T, AssetHandle<ImageAsset>>) {
-        return sizeof(uint32_t);
-      }
-      else {
-        return sizeof(T);
-      }
-    }, prop_value);
+    size_t value_size = packed_size(prop_value);
 
     // A mismatch means the material and shader disagree on the type (e.g. after a shader hot reload). Writing anyway
     // would overflow the buffer or leave a partial value, so skip it. std430 member sizes equal glm's, so correct

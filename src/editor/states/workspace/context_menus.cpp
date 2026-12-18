@@ -44,9 +44,20 @@ Result<void> render_asset_menu(ActionRegistry& action_registry, const ActionCont
   switch (action_context.asset.type) {
     case EAssetType::Scene:
       MOLE_TRY(render_action_menu_item(action_registry, ASSET_SCENE_OPEN, action_context));
-    case EAssetType::Unkown:
       break;
-    default:
+    case EAssetType::Material:
+      MOLE_TRY(render_action_menu_item(action_registry, ASSET_MATERIAL_OPEN, action_context));
+      break;
+    case EAssetType::Text:
+    case EAssetType::GenericBinary:
+    case EAssetType::VertexShader:
+    case EAssetType::FragmentShader:
+    case EAssetType::ComputeShader:
+    case EAssetType::GeometryShader:
+    case EAssetType::TessControlShader:
+    case EAssetType::TessEvaluationShader:
+    case EAssetType::Image:
+    case EAssetType::Unkown:
       break;
   }
 

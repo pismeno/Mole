@@ -128,6 +128,7 @@ Result<void> SceneSession::render(uint32_t /*dockspace_id*/) {
   panel_class.DockingAllowUnclassed = false;
 
   ImGuiTabItemScope tab{label.c_str()};
+  selected = static_cast<bool>(tab);
   if (!tab) {
     // Hidden tab or hidden host window: windows docked into an unsubmitted dockspace would undock. The class is passed
     // here too because DockSpace overwrites the node's class on every call
@@ -163,6 +164,10 @@ void SceneSession::build_default_layout(uint32_t dockspace_id) {
   ImGui::DockBuilderDockWindow(SceneHierarchyPanel::WINDOW_NAME, hierarchy_id);
   ImGui::DockBuilderDockWindow(NodeInspectorPanel::WINDOW_NAME, inspector_id);
   ImGui::DockBuilderFinish(dockspace_id);
+}
+
+bool SceneSession::is_selected() const {
+  return selected;
 }
 
 Result<void> SceneSession::render_modals() {

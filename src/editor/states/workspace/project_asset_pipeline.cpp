@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "editor/states/workspace/asset_tree.hpp"
+#include "editor/states/workspace/iopen_documents.hpp"
 #include "editor/editor_context.hpp"
 #include "editor/file_watcher.hpp"
 #include "editor/project.hpp"
@@ -19,9 +20,10 @@
 
 namespace mole {
 
-ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets) :
+ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets, IOpenDocuments* open_documents) :
   project(project),
   project_assets(project_assets),
+  open_documents(open_documents),
   file_system(context.os_context->file_system),
   logger(context.os_context->logger),
   process_orchestrator(context.process_orchestrator),
@@ -29,8 +31,8 @@ ProjectAssetPipeline::ProjectAssetPipeline(const EditorContext& context, Project
   material_pool(context.resources_context->material_pool) {};
 ProjectAssetPipeline::~ProjectAssetPipeline() { process_orchestrator->flush_and_wait(); };
 
-Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project* project, ProjectAssets* project_assets) {
-  auto project_asset_pipeline = std::unique_ptr<ProjectAssetPipeline>(new ProjectAssetPipeline(context, project, project_assets));
+Result<std::unique_ptr<ProjectAssetPipeline>> ProjectAssetPipeline::create(const EditorContext& context, Project* project, ProjectAssets* project_assets, IOpenDocuments* open_documents) {
+  auto project_asset_pipeline = std::unique_ptr<ProjectAssetPipeline>(new ProjectAssetPipeline(context, project, project_assets, open_documents));
 
   MOLE_TRY_ASSIGN(project_asset_pipeline->assets_file_watcher, FileWatcher::create("project://assets/", context));
 
@@ -132,7 +134,10 @@ void ProjectAssetPipeline::update() {
               logger->error(r_reload.failure(), "Failed to reload asset {} ({})", rel_path, uuid.to_string());
             } else {
               logger->info("Reloaded asset {}", uuid.to_string());
-              if (material_pool->is_valid(uuid)) {
+              // The material editor owns the pool entry of the material it has open, and its own auto-saves come back
+              // through here: reloading would loop (reload, version bump, save, cook) and could overwrite edits made after
+              // the save. Not logged, it fires on every auto-save
+              if (material_pool->is_valid(uuid) && !open_documents->is_material_open(uuid)) {
                 auto r_reload_mat = material_pool->reload_from_source(uuid);
                 if (r_reload_mat) {
                   logger->info("Reloaded material {}", uuid.to_string());

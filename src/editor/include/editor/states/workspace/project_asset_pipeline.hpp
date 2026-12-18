@@ -9,6 +9,7 @@
 namespace mole {
 
 class FileWatcher;
+class IOpenDocuments;
 class Project;
 class ProjectAssets;
 class IFileSystem;
@@ -24,14 +25,15 @@ public:
 
   void update();
 
-  static Result<std::unique_ptr<ProjectAssetPipeline>> create(const EditorContext& context, Project* project, ProjectAssets* project_assets);
+  static Result<std::unique_ptr<ProjectAssetPipeline>> create(const EditorContext& context, Project* project, ProjectAssets* project_assets, IOpenDocuments* open_documents);
 private:
-  explicit ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets);
+  explicit ProjectAssetPipeline(const EditorContext& context, Project* project, ProjectAssets* project_assets, IOpenDocuments* open_documents);
 
   std::unique_ptr<FileWatcher> assets_file_watcher;
 
   Project* project;
   ProjectAssets* project_assets;
+  IOpenDocuments* open_documents;
 
   IFileSystem* file_system;
   Logger* logger;

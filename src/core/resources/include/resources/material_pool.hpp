@@ -1,11 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "resources/asset_handle.hpp"
 #include "resources/asset_manager.hpp"
@@ -59,6 +61,12 @@ public:
   Result<void> set_fragment_shader(MaterialID material_id, AssetHandle<FragmentShaderAsset> shader);
   Result<void> set_fragment_shader(UUID uuid, AssetHandle<FragmentShaderAsset> shader);
 
+  /**
+   * @brief Replaces the whole material (shaders and properties) and bumps its version. The UUID, source asset and
+   * synced asset version are kept.
+   */
+  Result<void> replace(MaterialID material_id, Material material);
+
   Result<void> set_source_asset(MaterialID material_id, AssetHandle<MaterialAsset> asset);
   Result<AssetHandle<MaterialAsset>> get_source_asset(MaterialID material_id) const;
 
@@ -81,10 +89,20 @@ public:
     serialize(re, "vertex_shader", vert_uuid);
     serialize(re, "fragment_shader", frag_uuid);
 
-    uint32_t prop_count = static_cast<uint32_t>(mat.properties.size());
+    // Sorted by name so saved files are stable under version control
+    using PropertyEntry = std::pair<const std::string, MaterialProperty>;
+    std::vector<const PropertyEntry*> sorted_properties;
+    sorted_properties.reserve(mat.properties.size());
+    for (const PropertyEntry& property : mat.properties) {
+      sorted_properties.push_back(&property);
+    }
+    std::sort(sorted_properties.begin(), sorted_properties.end(), [](const PropertyEntry* a, const PropertyEntry* b) { return a->first < b->first; });
+
+    uint32_t prop_count = static_cast<uint32_t>(sorted_properties.size());
     re.begin_array("properties", prop_count);
 
-    for (const auto& [name, prop] : mat.properties) {
+    for (const PropertyEntry* property : sorted_properties) {
+      const auto& [name, prop] = *property;
       re.begin_object(nullptr);
       std::string name_copy = name;
       serialize(re, "name", name_copy);

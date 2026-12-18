@@ -174,6 +174,17 @@ Result<void> MaterialPool::set_fragment_shader(UUID uuid, AssetHandle<FragmentSh
   return mole::ok();
 }
 
+Result<void> MaterialPool::replace(MaterialID material_id, Material material) {
+  MaterialEntry* found_entry = entries.get(material_id);
+  if (!found_entry) {
+    return mole::fail("MaterialID is invalid");
+  }
+  MaterialEntry& entry = *found_entry;
+  entry.material = std::move(material);
+  entry.version++;
+  return mole::ok();
+}
+
 Result<void> MaterialPool::set_source_asset(MaterialID material_id, AssetHandle<MaterialAsset> asset) {
   MaterialEntry* found_entry = entries.get(material_id);
   if (!found_entry) {
