@@ -5,6 +5,7 @@ add_executable(MoleTests
         test_main.cpp
         test_test.cpp
         transform_manager_test.cpp
+        name_manager_test.cpp
         material_pool_test.cpp
         material_packer_test.cpp
         bindless_texture_registry_test.cpp

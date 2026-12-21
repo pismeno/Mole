@@ -15,7 +15,7 @@ NameManager::NameManager() {
 }
 
 bool NameManager::has_name(NodeID node_id) const {
-  return node_id.is_valid() && name_owners[node_id.index()] == node_id;
+  return node_id.is_valid() && node_id.index() < name_owners.size() && name_owners[node_id.index()] == node_id;
 }
 
 Result<std::string_view> NameManager::get_name(NodeID node_id) const {

@@ -846,3 +846,35 @@ TEST_CASE("DrawableManager: reading a drawable resolves its material, falling ba
 
   std::filesystem::remove_all(temp_dir);
 }
+
+TEST_CASE("DrawableManager: stale IDs are rejected and hidden drawables still count") {
+  Logger logger;
+  OSContext os_ctx{
+    .logger = &logger
+  };
+  ResourcesContext res_ctx{
+    .os_context = &os_ctx
+  };
+  NodeSystemContext node_ctx{
+    .resources_context = &res_ctx
+  };
+  DrawableManager drawables(node_ctx);
+
+  NodeID stale = NodeID::from(0, 0);
+  NodeID current = NodeID::from(0, 1);
+  drawables.on_node_require_manager(stale);
+  drawables.on_node_destroyed(stale);
+  drawables.on_node_require_manager(current);
+
+  CHECK_FALSE(drawables.has_drawable(stale));
+  CHECK(drawables.has_drawable(current));
+  CHECK_FALSE(drawables.set_node_z_index(stale, 9).is_ok());
+  CHECK(drawables.get_drawable(current).z_index == 0);
+  CHECK_FALSE(drawables.get_drawable(stale).is_visible);
+
+  REQUIRE(drawables.set_node_visible(current, false).is_ok());
+  CHECK(drawables.has_drawable(current));
+
+  drawables.on_scene_clear();
+  CHECK_FALSE(drawables.has_drawable(current));
+}
