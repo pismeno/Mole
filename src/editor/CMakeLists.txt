@@ -73,6 +73,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/panels/material_properties_panel.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/edit_node_manager_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/reparent_node_command.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/rename_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/destroy_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/create_node_command.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/editor/states/workspace/commands/rename_asset_command.hpp
@@ -127,6 +128,7 @@ target_sources(MoleEditor
         ${CMAKE_CURRENT_SOURCE_DIR}/im_gui_modals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/edit_node_manager_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/reparent_node_command.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/rename_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/destroy_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/create_node_command.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/states/workspace/commands/rename_asset_command.cpp

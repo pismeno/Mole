@@ -5,12 +5,10 @@
 #include <string_view>
 #include <utility>
 
-#include <nlohmann/json.hpp>
-
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/commands/create_node_command.hpp"
 #include "editor/states/workspace/commands/destroy_node_command.hpp"
-#include "editor/states/workspace/commands/edit_node_manager_command.hpp"
+#include "editor/states/workspace/commands/rename_node_command.hpp"
 #include "editor/states/workspace/commands/reparent_node_command.hpp"
 #include "editor/states/workspace/scene_context.hpp"
 #include "editor/states/workspace/scene_selection.hpp"
@@ -84,14 +82,7 @@ Result<void> NodeOperations::rename(NodeID node_id, std::string new_name) {
   // An unchanged name would only add an undo step that does nothing
   if (old_name == new_name) return mole::ok();
 
-  // Same layout NameManager::reflect reads, applied through the read binder like an inspector edit
-  nlohmann::json before = {
-    {"name", std::string(old_name)}
-  };
-  nlohmann::json after = {
-    {"name", std::move(new_name)}
-  };
-  MOLE_TRY(command_history->push(std::make_unique<EditNodeManagerCommand>(scene, read_binder, node_uuid, NameManager::TYPE_ID, std::move(before), std::move(after))), "renaming node {}", node_uuid.to_string());
+  MOLE_TRY(command_history->push(std::make_unique<RenameNodeCommand>(scene, node_uuid, std::string(old_name), std::move(new_name))), "renaming node {}", node_uuid.to_string());
   return mole::ok();
 }
 

@@ -1,5 +1,6 @@
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -9,9 +10,11 @@
 #include "editor/states/workspace/command_timeline.hpp"
 #include "editor/states/workspace/commands/create_node_command.hpp"
 #include "editor/states/workspace/commands/destroy_node_command.hpp"
+#include "editor/states/workspace/commands/rename_node_command.hpp"
 #include "editor/states/workspace/commands/reparent_node_command.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/managers/transform_manager.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
@@ -215,4 +218,44 @@ TEST_CASE("CreateNodeCommand: undo fails when the node has children and leaves t
   CHECK(scene.is_node_valid(created));
   CHECK(scene.is_node_valid(child));
   CHECK(scene.get_nodes_parent(child) == created);
+}
+
+TEST_CASE("RenameNodeCommand: undo and redo switch between the old and new name") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  scene.add_manager(std::make_unique<NameManager>());
+  const std::string managers[] = {NameManager::TYPE_ID};
+  scene.add_node_type("named", managers);
+  NodeID node = scene.create_node(NodeID::INVALID, "named");
+  const UUID node_uuid = uuid_of(scene, node);
+  auto r_names = scene.get_manager<NameManager>();
+  REQUIRE(r_names.is_ok());
+  NameManager& names = std::move(r_names).value();
+  REQUIRE(names.get_name(node).value() == "New Node");
+
+  CommandTimeline timeline;
+  CommandHistory history{&timeline};
+  REQUIRE(history.push(std::make_unique<RenameNodeCommand>(&scene, node_uuid, "New Node", "Player")).is_ok());
+  CHECK(names.get_name(node).value() == "Player");
+  CHECK(names.get_nodes("Player") == std::vector<NodeID>{node});
+
+  REQUIRE(history.undo().is_ok());
+  CHECK(names.get_name(node).value() == "New Node");
+  CHECK(names.get_nodes("Player").empty());
+
+  REQUIRE(history.redo().is_ok());
+  CHECK(names.get_name(node).value() == "Player");
+}
+
+TEST_CASE("RenameNodeCommand: fails for a node without a name or that no longer exists") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  scene.add_manager(std::make_unique<NameManager>());
+  NodeID unnamed = scene.create_node(NodeID::INVALID, "node");
+
+  CommandTimeline timeline;
+  CommandHistory history{&timeline};
+  CHECK_FALSE(history.push(std::make_unique<RenameNodeCommand>(&scene, uuid_of(scene, unnamed), "", "Player")).is_ok());
+  CHECK_FALSE(history.push(std::make_unique<RenameNodeCommand>(&scene, UUID::generate_v4(), "", "Player")).is_ok());
+  CHECK_FALSE(history.can_undo());
 }
