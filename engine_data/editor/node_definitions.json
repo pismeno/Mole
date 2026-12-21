@@ -1,17 +1,18 @@
 [
   {
-    "name": "node"
+    "name": "node",
+    "managers": ["name_manager"]
   },
   {
     "name": "node_2d",
-    "managers": ["transform_manager"]
+    "managers": ["name_manager", "transform_manager"]
   },
   {
     "name": "sprite_2d",
-    "managers": ["transform_manager", "drawable_manager"]
+    "managers": ["name_manager", "transform_manager", "drawable_manager"]
   },
   {
     "name": "camera",
-    "managers": ["transform_manager", "camera_manager"]
+    "managers": ["name_manager", "transform_manager", "camera_manager"]
   }
 ]

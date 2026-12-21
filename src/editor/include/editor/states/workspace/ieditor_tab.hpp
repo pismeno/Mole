@@ -15,7 +15,8 @@ class IEditorTab : public IEditorPanel {
 public:
   ~IEditorTab() override = default;
 
-  virtual void update() = 0;
+  /** @brief Runs once per frame, before render. A failure is logged by the caller and the tab stays open. */
+  virtual Result<void> update() = 0;
   virtual void end_frame() = 0;
   /** @brief Queues this tab's shortcut actions. Call inside an ImGui frame, before the tabs render. */
   virtual Result<void> handle_shortcuts() = 0;

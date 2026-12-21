@@ -16,6 +16,7 @@
 #include "editor/states/workspace/scene_context.hpp"
 #include "editor/states/workspace/scene_selection.hpp"
 #include "node_system/inode_manager.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/node_system_context.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
@@ -46,6 +47,7 @@ Result<void> NodeInspectorPanel::render(uint32_t dockspace_id) {
   ImGuiPanelScope window{WINDOW_NAME};
   if (window && scene->is_node_valid(selected)) {
     for (INodeManager* manager : scene->get_node_managers(selected)) {
+      if (manager->get_name() == NameManager::TYPE_ID) continue;
       failures.keep(render_manager(manager, selected));
     }
   }

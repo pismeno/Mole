@@ -85,11 +85,20 @@ Result<std::unique_ptr<SceneSession>> SceneSession::create(const EditorContext& 
   return std::move(session);
 }
 
-void SceneSession::update() {
+Result<void> SceneSession::update() {
   scene_document->get_scene().update();
-  material_pool->mark(material_gatherer->gather_material_ids(scene_document->get_scene()));
-  // No IsAnyItemActive gate: live previews (inspector drags) don't push commands, so they don't change the stamp
+  auto r_material_ids = material_gatherer->gather_material_ids(scene_document->get_scene());
+  // On failure nothing is marked this frame. Harmless today: the gather only fails when the scene type has no drawable
+  // manager, so no drawables hold materials. If it ever gains a transient failure, repeated failures would let
+  // MaterialPool::sweep destroy materials that are still in use.
+  if (r_material_ids) {
+    material_pool->mark(r_material_ids.value());
+  }
+  // No IsAnyItemActive gate: live previews (inspector drags) don't push commands, so they don't change the stamp.
+  // Runs even when the gather failed, so a gather failure never blocks auto-save.
   save_if_changed();
+  MOLE_TRY(std::move(r_material_ids), "scene {}", get_relative_asset_path());
+  return mole::ok();
 }
 
 void SceneSession::end_frame() {

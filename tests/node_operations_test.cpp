@@ -1,4 +1,7 @@
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <utility>
 
 #include <doctest/doctest.h>
 
@@ -9,6 +12,7 @@
 #include "editor/states/workspace/scene_selection.hpp"
 #include "node_system/engine_managers.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
 #include "osal/logger.hpp"
@@ -123,4 +127,46 @@ TEST_CASE("NodeOperations: reparent is undoable") {
 
   REQUIRE(f.history.undo().is_ok());
   CHECK(f.scene.get_nodes_parent(child) == parent);
+}
+
+TEST_CASE("NodeOperations: rename sets the name, is undoable, and skips an unchanged name") {
+  Fixture f;
+  f.scene.add_manager(std::make_unique<NameManager>());
+  const std::string managers[] = {NameManager::TYPE_ID};
+  f.scene.add_node_type("named", managers);
+  NodeID node = f.scene.create_node(NodeID::INVALID, "named");
+  auto r_names = f.scene.get_manager<NameManager>();
+  REQUIRE(r_names.is_ok());
+  const NameManager& names = std::move(r_names).value();
+  const std::string default_name = std::string(names.get_name(node).value());
+
+  REQUIRE(f.operations.rename(node, "Player").is_ok());
+  CHECK(names.get_name(node).value() == "Player");
+
+  REQUIRE(f.history.undo().is_ok());
+  CHECK(names.get_name(node).value() == default_name);
+  CHECK_FALSE(f.history.can_undo());
+
+  REQUIRE(f.history.redo().is_ok());
+  CHECK(names.get_name(node).value() == "Player");
+
+  const uint64_t stamp = f.history.get_undo_stamp();
+  REQUIRE(f.operations.rename(node, "Player").is_ok());
+  CHECK(f.history.get_undo_stamp() == stamp);
+}
+
+TEST_CASE("NodeOperations: rename fails for a node without a name") {
+  Fixture f;
+  NodeID unnamed = f.scene.create_node(NodeID::INVALID, "node");
+
+  SUBCASE("the scene type has no name manager") {
+    CHECK_FALSE(f.operations.rename(unnamed, "Player").is_ok());
+  }
+
+  SUBCASE("the node type doesn't use the name manager") {
+    f.scene.add_manager(std::make_unique<NameManager>());
+    CHECK_FALSE(f.operations.rename(unnamed, "Player").is_ok());
+  }
+
+  CHECK_FALSE(f.history.can_undo());
 }

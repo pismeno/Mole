@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -15,6 +17,7 @@
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/scene_context.hpp"
 #include "editor/states/workspace/scene_selection.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
 #include "utils/first_failure.hpp"
@@ -70,11 +73,24 @@ Result<void> SceneHierarchyPanel::render(uint32_t dockspace_id) {
 
 Result<void> SceneHierarchyPanel::render_hierarchy_node(NodeID node_id) {
   std::vector<NodeID> children = scene->get_nodes_children(node_id);
-  auto node_type = std::string(scene->get_node_type(node_id));
-  auto r_uuid = scene->get_uuid(node_id);
-
-  std::string display_name = r_uuid ? node_type + " (" + r_uuid.value().string_identifier() + ")" : node_type + " (?)";
-  std::string label = display_name + "##" + (r_uuid ? r_uuid.value().to_string() : std::string("?"));
+  const std::string node_type = std::string(scene->get_node_type(node_id));
+  const auto r_uuid = scene->get_uuid(node_id);
+  const std::string uuid_short = r_uuid ? r_uuid.value().string_identifier() : "?";
+  const std::string uuid_full  = r_uuid ? r_uuid.value().to_string()         : "?";
+  
+  std::string display_name;
+  if (auto r_name_manager = scene->get_manager<NameManager>()) {
+    NameManager& name_manager = r_name_manager.value();
+    if (auto r_name = name_manager.get_name(node_id)) {
+      display_name = std::string(std::move(r_name).value()) + " (" + node_type + " " + uuid_short + ")";
+    }
+  }
+  
+  if (display_name.empty()) {
+    display_name = node_type + " (" + uuid_short + ")";
+  }
+  
+  const std::string label = display_name + "##" + uuid_full;
 
   ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
   if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;

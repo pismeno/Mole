@@ -75,11 +75,21 @@ public:
   void add_manager(std::unique_ptr<INodeManager> manager);
   void add_node_type(std::string_view node_type, std::span<const std::string> node_managers);
 
-  INodeManager* get_manager_by_name(std::string_view type_id) const;
+  /** @brief The scene's manager registered under type_id; fails when this scene type has none. */
+  [[nodiscard]] Result<std::reference_wrapper<INodeManager>> get_manager_by_name(std::string_view type_id);
+  [[nodiscard]] Result<std::reference_wrapper<const INodeManager>> get_manager_by_name(std::string_view type_id) const;
+
+  /** @brief The scene's manager of type T (looked up by T::TYPE_ID); fails when this scene type has none. */
+  template <typename T>
+  [[nodiscard]] Result<std::reference_wrapper<T>> get_manager() {
+    MOLE_TRY_ASSIGN(INodeManager& manager, get_manager_by_name(T::TYPE_ID));
+    return std::ref(static_cast<T&>(manager));
+  }
 
   template <typename T>
-  T* get_manager() const {
-    return static_cast<T*>(get_manager_by_name(T::TYPE_ID));
+  [[nodiscard]] Result<std::reference_wrapper<const T>> get_manager() const {
+    MOLE_TRY_ASSIGN(const INodeManager& manager, get_manager_by_name(T::TYPE_ID));
+    return std::cref(static_cast<const T&>(manager));
   }
 
   void set_source_asset(AssetHandle<SceneAsset> asset);

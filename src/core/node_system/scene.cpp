@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -23,12 +25,16 @@ Scene::Scene(Logger* logger, std::string scene_type_name) :
 
 Scene::~Scene() = default;
 
-INodeManager* Scene::get_manager_by_name(std::string_view type_id) const {
+Result<std::reference_wrapper<INodeManager>> Scene::get_manager_by_name(std::string_view type_id) {
   auto it = managers_map.find(type_id);
-  if (it != managers_map.end()) {
-    return it->second.get();
-  }
-  return nullptr;
+  if (it == managers_map.end()) return mole::fail(std::format("Unknown manager '{}' in scene type '{}'", type_id, scene_type_name));
+  return std::ref(*it->second);
+}
+
+Result<std::reference_wrapper<const INodeManager>> Scene::get_manager_by_name(std::string_view type_id) const {
+  auto it = managers_map.find(type_id);
+  if (it == managers_map.end()) return mole::fail(std::format("Unknown manager '{}' in scene type '{}'", type_id, scene_type_name));
+  return std::cref(*it->second);
 }
 
 [[nodiscard]] bool Scene::is_node_valid(NodeID node_id) const noexcept {

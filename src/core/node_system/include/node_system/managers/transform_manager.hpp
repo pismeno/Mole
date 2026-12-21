@@ -27,10 +27,14 @@ public:
 
   static constexpr const char* TYPE_ID = "transform_manager";
 
+  /**
+   * @brief Whether the node has a transform. False for stale IDs (whose slot was reused by a newer node).
+   */
   [[nodiscard]] bool has_transform(NodeID node_id) const noexcept;
 
   /**
    * @brief Gets the global transformation matrix of the given node, this represents scale, translation, shear and rotation.
+   * @return identity if the node has no transform (or the ID is stale).
    */
   [[nodiscard]] const glm::mat3x3& get_global_matrix(NodeID node_id) const noexcept;
 
@@ -60,7 +64,7 @@ public:
 
   template<CReflector TReflector>
   void reflect(NodeID node_id, TReflector& re, INodeResolver& node_resolver) {
-    TransformInfo* transform = get_transform(node_id.index());
+    TransformInfo* transform = find_transform(node_id);
     if (!transform) return;
 
     serialize(re, "position", transform->local_position);
@@ -83,7 +87,7 @@ private:
     glm::vec2 local_shear = {0.0f, 0.0f};
     float local_rotation = 0.0f;
 
-    uint32_t node_idx = NodeID::INVALID.index();
+    NodeID node_id = NodeID::INVALID; // Full ID (with generation) of the owning node, INVALID once destroyed
     uint32_t parent_idx = NodeID::INVALID.index();
     uint32_t first_child_idx = NodeID::INVALID.index();
     uint32_t next_sibling_idx = NodeID::INVALID.index();
@@ -91,7 +95,14 @@ private:
     bool is_dirty = true;
   };
 
+  /**
+   * @brief Slot-only lookup for the internal hierarchy links, which store bare slot indices. Doesn't check generations.
+   */
   TransformInfo* get_transform(uint32_t node_idx);
+  /**
+   * @brief Lookup for NodeIDs coming from outside, nullptr if the node has no transform or the ID is stale.
+   */
+  TransformInfo* find_transform(NodeID node_id);
   void update_node_hierarchy(NodeID node_id, const glm::mat3& parent_global_mat);
   void mark_spatial_children_dirty(NodeID parent_id);
 

@@ -125,6 +125,7 @@ target_sources(MoleNodeSystem
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/drawable_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/transform_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/camera_manager.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/managers/name_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/inode_manager.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/node.cpp
 
@@ -141,6 +142,7 @@ target_sources(MoleNodeSystem
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/drawable_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/transform_manager.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/camera_manager.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/node_system/include/node_system/managers/name_manager.hpp
       
 )
 

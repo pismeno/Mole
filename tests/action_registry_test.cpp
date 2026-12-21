@@ -50,7 +50,12 @@ public:
     add_node_requests.push_back(parent_id);
   }
 
+  void request_node_rename(NodeID node_id) override {
+    node_rename_requests.push_back(node_id);
+  }
+
   std::vector<NodeID> add_node_requests;
+  std::vector<NodeID> node_rename_requests;
 };
 
 /** @brief A scene wired like SceneSession does, plus the action registry. */

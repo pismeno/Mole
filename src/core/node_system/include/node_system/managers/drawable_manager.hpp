@@ -38,12 +38,15 @@ public:
 
   static constexpr const char* TYPE_ID = "drawable_manager";
 
+  /**
+   * @brief Whether the node has a drawable (visible or not). False for stale IDs (whose slot was reused by a newer node).
+   */
   [[nodiscard]] bool has_drawable(NodeID node_id) const noexcept;
 
   /**
    * Gets the draw information of the given node.
    * @param node_id ID of the node to get the draw information for.
-   * @return Drawable struct tied to this node
+   * @return Drawable struct tied to this node, or a default (invisible) Drawable if it has none or the ID is stale.
    */
   [[nodiscard]] Drawable get_drawable(NodeID node_id) const noexcept;
 
@@ -64,7 +67,7 @@ public:
 
   template <CReflector TReflector>
   void reflect(NodeID node_id, TReflector& re, INodeResolver& node_resolver) {
-    if (node_id.index() >= drawables.size()) return;
+    if (!has_drawable(node_id)) return;
     Drawable& drawable = drawables[node_id.index()];
 
     serialize(re, "visible", drawable.is_visible);
@@ -106,6 +109,7 @@ public:
 
 private:
   std::vector<Drawable> drawables;
+  std::vector<NodeID> drawable_owners; // Indexed by NodeID.index(), the full ID (with generation) of the node, INVALID if none
 
   MaterialPool* material_pool;
   AssetManager* asset_manager;

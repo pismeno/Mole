@@ -225,3 +225,51 @@ TEST_CASE("TransformManager - Nearest Spatial Parent Resolution") {
     CHECK_TRANSLATION(tm.get_global_matrix(leaf), 130.0f, 60.0f);
   }
 }
+
+TEST_CASE("TransformManager - Stale IDs are rejected once the slot is reused") {
+  TransformManager tm;
+  NodeID stale = NodeID::from(1, 0);
+  NodeID current = NodeID::from(1, 1);
+
+  tm.on_node_require_manager(stale);
+  tm.on_node_destroyed(stale);
+  tm.on_frame_end();
+  tm.on_node_require_manager(current);
+
+  CHECK_FALSE(tm.has_transform(stale));
+  CHECK(tm.has_transform(current));
+
+  CHECK_FALSE(tm.set_node_position(stale, glm::vec2(99.0f, 99.0f)).is_ok());
+  REQUIRE(tm.set_node_position(current, glm::vec2(5.0f, 6.0f)).is_ok());
+  tm.on_update();
+
+  CHECK_TRANSLATION(tm.get_global_matrix(current), 5.0f, 6.0f);
+  CHECK_TRANSLATION(tm.get_global_matrix(stale), 0.0f, 0.0f); // Identity, not the current node's matrix
+}
+
+TEST_CASE("TransformManager - Hierarchy works with non-zero generations") {
+  TransformManager tm;
+  NodeID parent = NodeID::from(2, 3);
+  NodeID logical_middle = NodeID::from(3, 2); // No transform
+  NodeID child = NodeID::from(4, 1);
+
+  tm.on_node_require_manager(parent);
+  tm.on_node_require_manager(child);
+  tm.on_node_reparented(logical_middle, parent, NodeID::INVALID);
+  tm.on_node_reparented(child, logical_middle, NodeID::INVALID);
+
+  REQUIRE(tm.set_node_position(parent, glm::vec2(10.0f, 0.0f)).is_ok());
+  REQUIRE(tm.set_node_position(child, glm::vec2(1.0f, 2.0f)).is_ok());
+  tm.on_update();
+  CHECK_TRANSLATION(tm.get_global_matrix(child), 11.0f, 2.0f);
+
+  // Moving the parent marks the child dirty through the stored full IDs
+  REQUIRE(tm.set_node_position(parent, glm::vec2(20.0f, 0.0f)).is_ok());
+  tm.on_update();
+  CHECK_TRANSLATION(tm.get_global_matrix(child), 21.0f, 2.0f);
+
+  // Detaching the logical middle relinks the child to the root
+  tm.on_node_reparented(logical_middle, NodeID::INVALID, parent);
+  tm.on_update();
+  CHECK_TRANSLATION(tm.get_global_matrix(child), 1.0f, 2.0f);
+}

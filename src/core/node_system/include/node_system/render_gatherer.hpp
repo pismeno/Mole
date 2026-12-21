@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "resources/render_commands.hpp"
+#include "utils/result.hpp"
 
 namespace mole {
 
@@ -15,9 +16,9 @@ public:
   /**
    * @brief Generates render commands for the given scene.
    * @param scene reference to the scene
-   * @return vector of generated render commands
+   * @return one command per visible drawable; fails when the scene type lacks a drawable or transform manager
    */
-  std::vector<RenderQuadCommand> gather_render_commands(Scene& scene);
+  Result<std::vector<RenderQuadCommand>> gather_render_commands(const Scene& scene);
 };
 
 } // mole

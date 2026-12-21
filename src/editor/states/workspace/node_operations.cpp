@@ -3,13 +3,16 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "editor/states/workspace/command_history.hpp"
 #include "editor/states/workspace/commands/create_node_command.hpp"
 #include "editor/states/workspace/commands/destroy_node_command.hpp"
+#include "editor/states/workspace/commands/rename_node_command.hpp"
 #include "editor/states/workspace/commands/reparent_node_command.hpp"
 #include "editor/states/workspace/scene_context.hpp"
 #include "editor/states/workspace/scene_selection.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/node_types.hpp"
 #include "node_system/scene.hpp"
 #include "utils/result.hpp"
@@ -69,6 +72,17 @@ Result<void> NodeOperations::reparent(NodeID node_id, NodeID new_parent_id) {
   }
 
   MOLE_TRY(command_history->push(std::make_unique<ReparentNodeCommand>(scene, node_uuid, old_parent_uuid, new_parent_uuid)), "node {}", node_uuid.to_string());
+  return mole::ok();
+}
+
+Result<void> NodeOperations::rename(NodeID node_id, std::string new_name) {
+  MOLE_TRY_ASSIGN(UUID node_uuid, scene->get_uuid(node_id));
+  MOLE_TRY_ASSIGN(const NameManager& name_manager, scene->get_manager<NameManager>(), "node {}", node_uuid.to_string());
+  MOLE_TRY_ASSIGN(std::string_view old_name, name_manager.get_name(node_id), "node {}", node_uuid.to_string());
+  // An unchanged name would only add an undo step that does nothing
+  if (old_name == new_name) return mole::ok();
+
+  MOLE_TRY(command_history->push(std::make_unique<RenameNodeCommand>(scene, node_uuid, std::string(old_name), std::move(new_name))), "renaming node {}", node_uuid.to_string());
   return mole::ok();
 }
 

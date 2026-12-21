@@ -5,6 +5,7 @@ add_executable(MoleTests
         test_main.cpp
         test_test.cpp
         transform_manager_test.cpp
+        name_manager_test.cpp
         material_pool_test.cpp
         material_packer_test.cpp
         bindless_texture_registry_test.cpp
@@ -15,6 +16,7 @@ add_executable(MoleTests
         scene_material_asset_test.cpp
         slot_map_test.cpp
         scene_test.cpp
+        gatherer_test.cpp
         result_test.cpp
         logger_test.cpp
         editor_commands_test.cpp
@@ -45,6 +47,7 @@ target_sources(MoleTests
         ${MOLE_EDITOR_DIR}/states/workspace/commands/edit_node_manager_command.cpp
         ${MOLE_EDITOR_DIR}/states/workspace/commands/destroy_node_command.cpp
         ${MOLE_EDITOR_DIR}/states/workspace/commands/reparent_node_command.cpp
+        ${MOLE_EDITOR_DIR}/states/workspace/commands/rename_node_command.cpp
         ${MOLE_EDITOR_DIR}/states/workspace/commands/create_node_command.cpp
         ${MOLE_EDITOR_DIR}/states/workspace/commands/rename_asset_command.cpp
         ${MOLE_EDITOR_DIR}/states/workspace/commands/delete_asset_command.cpp

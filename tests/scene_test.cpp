@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "node_system/engine_managers.hpp"
+#include "node_system/managers/camera_manager.hpp"
 #include "node_system/managers/transform_manager.hpp"
 #include "node_system/manager_reflector_binder_factory.hpp"
 #include "node_system/node_system_context.hpp"
@@ -188,7 +189,9 @@ TEST_CASE("Scene: get_root_nodes, get_node_type and get_node_managers") {
 
   auto child_managers = scene.get_node_managers(child);
   REQUIRE(child_managers.size() == 1);
-  CHECK(child_managers[0] == scene.get_manager<TransformManager>());
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  CHECK(child_managers[0] == &r_transforms.value().get());
   CHECK(scene.get_node_managers(root_b).empty());
 }
 
@@ -263,17 +266,19 @@ TEST_CASE("Scene: a node detached to the root stops inheriting its old parent's 
   scene.add_manager(std::make_unique<TransformManager>());
   const std::string managers[] = {TransformManager::TYPE_ID};
   scene.add_node_type("spatial", managers);
-  TransformManager* transforms = scene.get_manager<TransformManager>();
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  TransformManager& transforms = std::move(r_transforms).value();
 
   NodeID parent = scene.create_node(NodeID::INVALID, "spatial");
   NodeID child = scene.create_node(parent, "spatial");
-  REQUIRE(transforms->set_node_position(parent, glm::vec2(10.0f, 0.0f)).is_ok());
+  REQUIRE(transforms.set_node_position(parent, glm::vec2(10.0f, 0.0f)).is_ok());
   scene.update();
-  REQUIRE(transforms->get_global_matrix(child)[2][0] == doctest::Approx(10.0f));
+  REQUIRE(transforms.get_global_matrix(child)[2][0] == doctest::Approx(10.0f));
 
   REQUIRE(scene.reparent_node(child, NodeID::INVALID).is_ok());
   scene.update();
-  CHECK(transforms->get_global_matrix(child)[2][0] == doctest::Approx(0.0f));
+  CHECK(transforms.get_global_matrix(child)[2][0] == doctest::Approx(0.0f));
 }
 
 TEST_CASE("TransformManager: applying edited JSON through the binder updates the global matrix") {
@@ -286,22 +291,54 @@ TEST_CASE("TransformManager: applying edited JSON through the binder updates the
   NodeID node = scene.create_node(NodeID::INVALID, "spatial");
   scene.update();
   scene.end_frame();
-  TransformManager* transforms = scene.get_manager<TransformManager>();
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  TransformManager& transforms = std::move(r_transforms).value();
 
   auto write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
   auto read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
 
   nlohmann::json json;
   JsonWriteReflector writer(json);
-  write_binder->get_entry(TransformManager::TYPE_ID)->reflect(transforms, node, writer, scene);
+  write_binder->get_entry(TransformManager::TYPE_ID)->reflect(&transforms, node, writer, scene);
   json["position"]["x"] = 5.0f;
   json["position"]["y"] = -3.0f;
 
   JsonReadReflector reader(json);
-  read_binder->get_entry(TransformManager::TYPE_ID)->reflect(transforms, node, reader, scene);
+  read_binder->get_entry(TransformManager::TYPE_ID)->reflect(&transforms, node, reader, scene);
   scene.update();
 
-  const glm::mat3& mat = transforms->get_global_matrix(node);
+  const glm::mat3& mat = transforms.get_global_matrix(node);
   CHECK(mat[2][0] == doctest::Approx(5.0f));
   CHECK(mat[2][1] == doctest::Approx(-3.0f));
+}
+
+TEST_CASE("Scene: get_manager fails for a manager the scene type doesn't have") {
+  Logger logger;
+  Scene scene(&logger, "test_scene");
+  scene.add_manager(std::make_unique<TransformManager>());
+  const std::string managers[] = {TransformManager::TYPE_ID};
+  scene.add_node_type("spatial", managers);
+  NodeID node = scene.create_node(NodeID::INVALID, "spatial");
+
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  auto node_managers = scene.get_node_managers(node);
+  REQUIRE(node_managers.size() == 1);
+  CHECK(node_managers[0] == &r_transforms.value().get());
+
+  auto r_camera = scene.get_manager<CameraManager>();
+  REQUIRE_FALSE(r_camera.is_ok());
+  CHECK(r_camera.error().find("camera_manager") != std::string::npos);
+  CHECK(r_camera.error().find("test_scene") != std::string::npos);
+
+  auto r_by_name = scene.get_manager_by_name("camera_manager");
+  REQUIRE_FALSE(r_by_name.is_ok());
+  CHECK(r_by_name.error().find("camera_manager") != std::string::npos);
+  CHECK(r_by_name.error().find("test_scene") != std::string::npos);
+
+  const Scene& const_scene = scene;
+  auto r_const_transforms = const_scene.get_manager<TransformManager>();
+  REQUIRE(r_const_transforms.is_ok());
+  CHECK(&r_const_transforms.value().get() == &r_transforms.value().get());
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "node_system/node_types.hpp"
@@ -36,6 +37,9 @@ public:
 
   /** @brief Moves the node (with its subtree) under new_parent_id (NodeID::INVALID = scene root). */
   Result<void> reparent(NodeID node_id, NodeID new_parent_id);
+
+  /** @brief Sets the node's NameManager name; an unchanged name pushes nothing. Fails if the node has no name. */
+  Result<void> rename(NodeID node_id, std::string new_name);
 
 private:
   Scene* scene;

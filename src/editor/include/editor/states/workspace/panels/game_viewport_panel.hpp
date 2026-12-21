@@ -31,7 +31,8 @@ private:
   explicit GameViewportPanel(const EditorContext& context, const SceneContext& scene_context);
 
   Result<void> render_game_viewport();
-  ViewData calculate_view_data(float width, float height);
+  /** @brief Fails when the scene type lacks a camera or transform manager, or the active camera can't be read or written. */
+  Result<ViewData> calculate_view_data(float width, float height);
 
   RenderTargetID viewport_target;
   bool viewport_rendered = false;
