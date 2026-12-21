@@ -14,6 +14,8 @@ public:
 
   /** @brief Requests the node type picker; the picked type is created under parent_id (NodeID::INVALID = scene root). Replaces an earlier pending request. */
   virtual void request_add_node(NodeID parent_id) = 0;
+
+  virtual void request_node_rename(NodeID node_id) = 0;
 };
 
 } // mole

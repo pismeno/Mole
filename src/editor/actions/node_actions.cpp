@@ -7,6 +7,7 @@
 #include "editor/states/workspace/iscene_modals.hpp"
 #include "editor/states/workspace/node_operations.hpp"
 #include "editor/states/workspace/scene_context.hpp"
+#include "node_system/managers/name_manager.hpp"
 #include "node_system/scene.hpp"
 #include "utils/result.hpp"
 
@@ -24,6 +25,12 @@ bool can_add_node(const ActionContext& context) {
   return context.scene_context && context.scene_context->scene_modals && (!context.node.is_valid() || context.scene_context->scene->is_node_valid(context.node));
 }
 
+bool can_rename_node(const ActionContext& context) {
+  return context.scene_context && context.scene_context->scene_modals 
+  && context.scene_context->scene->is_node_valid(context.node)
+  && context.scene_context->scene->get_manager<NameManager>();
+}
+
 Result<void> add_node(const ActionContext& context) {
   context.scene_context->scene_modals->request_add_node(context.node);
   return mole::ok();
@@ -31,6 +38,11 @@ Result<void> add_node(const ActionContext& context) {
 
 Result<void> delete_node(const ActionContext& context) {
   MOLE_TRY(context.scene_context->node_operations->destroy(context.node));
+  return mole::ok();
+}
+
+Result<void> rename_node(const ActionContext& context) {
+  context.scene_context->scene_modals->request_node_rename(context.node);
   return mole::ok();
 }
 
@@ -46,6 +58,12 @@ constexpr std::array NODE_ACTIONS{
     .label = "Delete",
     .enabled = &is_target_valid,
     .run = &delete_node
+  },
+  Action{
+    .id = NODE_RENAME,
+    .label = "Rename...",
+    .enabled = &can_rename_node,
+    .run = &rename_node
   }
 };
 

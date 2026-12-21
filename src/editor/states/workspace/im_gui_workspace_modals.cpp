@@ -1,10 +1,8 @@
 #include "editor/states/workspace/im_gui_workspace_modals.hpp"
 
-#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <memory>
-#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -53,13 +51,6 @@ std::string normalized_extension(std::string_view extension) {
 /** @brief Extension for display in the confirmation text. */
 std::string_view extension_label(std::string_view extension) {
   return extension.empty() ? "(none)" : extension;
-}
-
-/** @brief Copies text into a NUL-terminated edit buffer, truncated to fit. */
-void fill_buffer(std::span<char> buffer, std::string_view text) {
-  const size_t length = std::min(text.size(), buffer.size() - 1);
-  std::copy_n(text.data(), length, buffer.data());
-  buffer[length] = '\0';
 }
 
 } // anonymous

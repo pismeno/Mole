@@ -1,5 +1,8 @@
 #pragma once
 
+#include <span>
+#include <string_view>
+
 namespace mole {
 
 /**
@@ -18,5 +21,8 @@ void center_next_modal();
  * opened from inside the modal (e.g. a combo) doesn't count as outside.
  */
 void close_modal_on_outside_click();
+
+/** @brief Copies text into a NUL-terminated edit buffer (e.g. to prefill a modal's InputText), truncated to fit. */
+void fill_buffer(std::span<char> buffer, std::string_view text);
 
 } // mole

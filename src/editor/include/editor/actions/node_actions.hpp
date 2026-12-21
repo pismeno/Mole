@@ -9,6 +9,7 @@ namespace mole {
 
 inline constexpr std::string_view NODE_ADD = "node.add";
 inline constexpr std::string_view NODE_DELETE = "node.delete";
+inline constexpr std::string_view NODE_RENAME = "node.rename";
 
 /**
  * @brief Actions on ActionContext::node; they dispatch to NodeOperations, which owns the commands and selection, or,

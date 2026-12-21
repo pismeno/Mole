@@ -31,8 +31,8 @@ Result<void> render_action_menu_item(ActionRegistry& action_registry, std::strin
 
 Result<void> render_node_menu(ActionRegistry& action_registry, const ActionContext& action_context) {
   MOLE_TRY(render_action_menu_item(action_registry, NODE_ADD, action_context));
-
   if (action_context.node.is_valid()) {
+    MOLE_TRY(render_action_menu_item(action_registry, NODE_RENAME, action_context));
     ImGui::Separator();
     MOLE_TRY(render_action_menu_item(action_registry, NODE_DELETE, action_context));
   }

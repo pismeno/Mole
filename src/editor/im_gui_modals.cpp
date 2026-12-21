@@ -1,5 +1,9 @@
 #include "editor/im_gui_modals.hpp"
 
+#include <algorithm>
+#include <span>
+#include <string_view>
+
 #include <imgui.h>
 
 namespace mole {
@@ -17,6 +21,12 @@ void close_modal_on_outside_click() {
   // A popup opened from inside the modal (a combo's dropdown) lies outside its rect but belongs to it
   if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return;
   ImGui::CloseCurrentPopup();
+}
+
+void fill_buffer(std::span<char> buffer, std::string_view text) {
+  const size_t length = std::min(text.size(), buffer.size() - 1);
+  std::copy_n(text.data(), length, buffer.data());
+  buffer[length] = '\0';
 }
 
 } // mole
