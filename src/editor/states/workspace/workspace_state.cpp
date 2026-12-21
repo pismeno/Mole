@@ -182,7 +182,10 @@ void WorkspaceState::update_material_session() {
     material_session.reset();
     return;
   }
-  material_session->update();
+  auto r_material = material_session->update();
+  if (!r_material) {
+    logger->error(r_material.failure(), "Failed to update material {}", material_session->get_document().get_relative_asset_path());
+  }
 }
 
 IEditorTab* WorkspaceState::get_shortcut_tab() const {
@@ -195,7 +198,10 @@ void WorkspaceState::update() {
   apply_pending_scene_load();
   apply_pending_material_open();
   project_asset_pipeline->update();
-  scene_session->update();
+  auto r_scene = scene_session->update();
+  if (!r_scene) {
+    logger->error(r_scene.failure(), "Failed to update scene {}", scene_session->get_relative_asset_path());
+  }
   update_material_session();
 }
 

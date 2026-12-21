@@ -37,7 +37,7 @@ public:
   ~MaterialSession() override;
 
   /** @brief Keeps the material alive in the pool and auto-saves it through save_if_changed() unless a widget is being edited. */
-  void update() override;
+  Result<void> update() override;
   void end_frame() override;
 
   /** @brief Runs undo (Ctrl+Z) and redo (Ctrl+Y) through the ActionRegistry. A focused or dragged widget keeps them. */

@@ -16,6 +16,7 @@ add_executable(MoleTests
         scene_material_asset_test.cpp
         slot_map_test.cpp
         scene_test.cpp
+        gatherer_test.cpp
         result_test.cpp
         logger_test.cpp
         editor_commands_test.cpp

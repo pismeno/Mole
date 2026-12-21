@@ -30,7 +30,10 @@ UUID uuid_of(const Scene& scene, NodeID node_id) {
 }
 
 glm::vec2 global_position(const Scene& scene, UUID uuid) {
-  const glm::mat3& mat = scene.get_manager<TransformManager>()->get_global_matrix(scene.get_node_by_uuid(uuid));
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  const TransformManager& transforms = std::move(r_transforms).value();
+  const glm::mat3& mat = transforms.get_global_matrix(scene.get_node_by_uuid(uuid));
   return {mat[2][0], mat[2][1]};
 }
 
@@ -42,7 +45,9 @@ TEST_CASE("DestroyNodeCommand: undo restores the subtree with UUIDs, hierarchy a
   scene.add_manager(std::make_unique<TransformManager>());
   const std::string managers[] = {TransformManager::TYPE_ID};
   scene.add_node_type("spatial", managers);
-  TransformManager* transforms = scene.get_manager<TransformManager>();
+  auto r_transforms = scene.get_manager<TransformManager>();
+  REQUIRE(r_transforms.is_ok());
+  TransformManager& transforms = std::move(r_transforms).value();
 
   auto read_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonReadReflector>();
   auto write_binder = ManagerReflectorBinderFactory<EngineManagers>::create_binder<JsonWriteReflector>();
@@ -52,9 +57,9 @@ TEST_CASE("DestroyNodeCommand: undo restores the subtree with UUIDs, hierarchy a
   NodeID middle = scene.create_node(root, "spatial");
   NodeID leaf_a = scene.create_node(middle, "spatial");
   NodeID leaf_b = scene.create_node(middle, "spatial");
-  REQUIRE(transforms->set_node_position(root, glm::vec2(1.0f, 2.0f)).is_ok());
-  REQUIRE(transforms->set_node_position(middle, glm::vec2(3.0f, 4.0f)).is_ok());
-  REQUIRE(transforms->set_node_position(leaf_b, glm::vec2(10.0f, 0.0f)).is_ok());
+  REQUIRE(transforms.set_node_position(root, glm::vec2(1.0f, 2.0f)).is_ok());
+  REQUIRE(transforms.set_node_position(middle, glm::vec2(3.0f, 4.0f)).is_ok());
+  REQUIRE(transforms.set_node_position(leaf_b, glm::vec2(10.0f, 0.0f)).is_ok());
   scene.update();
 
   const UUID root_uuid = uuid_of(scene, root);

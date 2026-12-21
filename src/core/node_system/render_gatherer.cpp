@@ -1,6 +1,7 @@
 #include "node_system/render_gatherer.hpp"
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -10,17 +11,16 @@
 #include "node_system/managers/transform_manager.hpp"
 #include "node_system/scene.hpp"
 #include "resources/render_commands.hpp"
+#include "utils/result.hpp"
 
 namespace mole {
 
-std::vector<RenderQuadCommand> RenderGatherer::gather_render_commands(Scene& scene) {
-  auto drawable_manager = scene.get_manager<DrawableManager>();
-  auto transform_manager = scene.get_manager<TransformManager>();
+Result<std::vector<RenderQuadCommand>> RenderGatherer::gather_render_commands(const Scene& scene) {
+  MOLE_TRY_ASSIGN(const DrawableManager& drawable_manager, scene.get_manager<DrawableManager>());
+  MOLE_TRY_ASSIGN(const TransformManager& transform_manager, scene.get_manager<TransformManager>());
 
-  if (!drawable_manager || !transform_manager) return {};
-
-  const auto& matrices = transform_manager->get_all_matrices();
-  const auto& drawables = drawable_manager->get_all_drawables();
+  const auto& matrices = transform_manager.get_all_matrices();
+  const auto& drawables = drawable_manager.get_all_drawables();
 
   uint32_t max_index = scene.get_highest_allocated_node_index();
 
@@ -43,7 +43,7 @@ std::vector<RenderQuadCommand> RenderGatherer::gather_render_commands(Scene& sce
     }
   }
 
-  return commands;
+  return std::move(commands);
 }
 
 } // mole

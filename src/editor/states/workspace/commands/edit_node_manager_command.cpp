@@ -39,11 +39,10 @@ Result<void> EditNodeManagerCommand::apply(Scene& scene, const ReadBinder& read_
   const ReadBinder::Entry* entry = read_binder.get_entry(type_id);
   if (!entry) return mole::fail("Manager '" + std::string(type_id) + "' has no reflector binding");
 
-  INodeManager* manager = scene.get_manager_by_name(type_id);
-  if (!manager) return mole::fail("Manager '" + std::string(type_id) + "' is not part of the scene");
+  MOLE_TRY_ASSIGN(INodeManager& manager, scene.get_manager_by_name(type_id), "node {}", node_uuid.to_string());
 
   JsonReadReflector reader(data);
-  entry->reflect(manager, node_id, reader, scene);
+  entry->reflect(&manager, node_id, reader, scene);
 
   return mole::ok();
 }

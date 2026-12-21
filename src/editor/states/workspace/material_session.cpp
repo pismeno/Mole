@@ -61,13 +61,14 @@ Result<std::unique_ptr<MaterialSession>> MaterialSession::create(const EditorCon
   return std::move(session);
 }
 
-void MaterialSession::update() {
+Result<void> MaterialSession::update() {
   material_pool->mark(material_document->get_material_id());
 
   // Mid-drag the pool changes every frame; saving (and recooking) waits until the widget is released
-  if (edit_in_progress) return;
+  if (edit_in_progress) return mole::ok();
 
   save_if_changed();
+  return mole::ok();
 }
 
 void MaterialSession::end_frame() {}

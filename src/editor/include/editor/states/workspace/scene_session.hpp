@@ -35,7 +35,7 @@ public:
   static Result<std::unique_ptr<SceneSession>> create(const EditorContext& context, ProjectAssets* project_assets, CommandTimeline* command_timeline, CommandHistory* asset_history, std::string scene_asset_path);
   ~SceneSession();
 
-  void update() override;
+  Result<void> update() override;
   void end_frame() override;
 
   /**

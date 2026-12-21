@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "resources/material_types.hpp"
+#include "utils/result.hpp"
 
 namespace mole {
 
@@ -14,8 +15,9 @@ public:
 
   /**
    * @brief Gathers all used MaterialIDs in the scene
+   * @return the distinct material IDs; fails when the scene type lacks a drawable manager
    */
-  std::vector<MaterialID> gather_material_ids(Scene& scene);
+  Result<std::vector<MaterialID>> gather_material_ids(const Scene& scene);
 };
 
 } // mole
